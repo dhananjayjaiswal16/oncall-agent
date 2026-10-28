@@ -1,0 +1,8 @@
+.env*
+!.env.example
+SETUP.md
+CLAUDE.md
+node_modules/
+dist/
+coverage/
+*.log
