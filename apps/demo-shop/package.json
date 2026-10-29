@@ -1,0 +1,19 @@
+{
+  "name": "@oncall/demo-shop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start": "node dist/main.js"
+  },
+  "dependencies": {
+    "fastify": "^5.12.10",
+    "pg": "^8.23.1",
+    "@prometheus-io/client": "^0.16.1"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.0.0"
+  }
+}
