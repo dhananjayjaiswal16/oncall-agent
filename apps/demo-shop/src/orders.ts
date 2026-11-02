@@ -1,0 +1,126 @@
+import { randomUUID } from "node:crypto";
+import { Gauge } from "@prometheus-io/client";
+import type { Service } from "./base.js";
+
+/** The parts of a Postgres pool that the service uses. */
+export interface Db {
+  query(text: string, values?: unknown[]): Promise<unknown>;
+  connect(): Promise<{ query(text: string): Promise<unknown>; release(): void }>;
+  totalCount: number;
+  idleCount: number;
+  waitingCount: number;
+}
+
+export interface OrderDeps {
+  db: Db;
+  inventoryUrl: string;
+  poolSize: number;
+  timeoutMs?: number;
+}
+
+export function addOrderRoutes(
+  { app, faults, registry }: Service,
+  { db, inventoryUrl, poolSize, timeoutMs = 1500 }: OrderDeps,
+): void {
+  new Gauge({
+    name: "db_pool_in_use_ratio",
+    help: "Share of database connections in use",
+    registers: [registry],
+    collect() {
+      this.set((db.totalCount - db.idleCount) / poolSize);
+    },
+  });
+  new Gauge({
+    name: "db_pool_waiting",
+    help: "Requests waiting for a database connection",
+    registers: [registry],
+    collect() {
+      this.set(db.waitingCount);
+    },
+  });
+
+  app.post<{ Body: { sku: string; quantity: number } }>(
+    "/orders",
+    {
+      schema: {
+        body: {
+          type: "object",
+          required: ["sku", "quantity"],
+          additionalProperties: false,
+          properties: {
+            sku: { type: "string", minLength: 1, maxLength: 40 },
+            quantity: { type: "integer", minimum: 1, maximum: 100 },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      const { sku, quantity } = request.body;
+
+      if (faults.has("bad-deploy") && quantity > 1) {
+        request.log.error(
+          { err: "TypeError: Cannot read properties of undefined (reading 'rate')" },
+          "bulk discount calculation failed",
+        );
+        return reply.code(500).send({ error: "internal error" });
+      }
+
+      try {
+        const stock = await fetch(`${inventoryUrl}/stock/${encodeURIComponent(sku)}`, {
+          signal: AbortSignal.timeout(timeoutMs),
+        });
+        if (!stock.ok) throw new Error(`inventory returned ${stock.status}`);
+      } catch (error) {
+        request.log.error({ err: String(error), timeoutMs }, "inventory request failed");
+        return reply.code(502).send({ error: "inventory unavailable" });
+      }
+
+      const id = randomUUID();
+      try {
+        await db.query("INSERT INTO orders (id, sku, quantity) VALUES ($1, $2, $3)", [
+          id,
+          sku,
+          quantity,
+        ]);
+      } catch (error) {
+        request.log.error(
+          { err: String(error), inUse: db.totalCount - db.idleCount, waiting: db.waitingCount },
+          "could not save order",
+        );
+        return reply.code(503).send({ error: "database unavailable" });
+      }
+      return reply.code(201).send({ id });
+    },
+  );
+}
+
+/** Holds almost every pooled connection while the fault is on, like a connection leak. */
+export function startPoolLeak({ app, faults }: Service, db: Db, poolSize: number, everyMs = 1000) {
+  const held: { release(): void }[] = [];
+  let busy = false;
+
+  const timer = setInterval(async () => {
+    if (busy) return;
+    busy = true;
+    try {
+      if (faults.has("db-pool-exhausted")) {
+        while (held.length < poolSize) {
+          held.push(await db.connect());
+          app.log.warn({ held: held.length, poolSize }, "connection checked out by report job");
+        }
+      } else {
+        while (held.length) held.pop()?.release();
+      }
+    } catch (error) {
+      app.log.error({ err: String(error) }, "report job could not get a connection");
+    } finally {
+      busy = false;
+    }
+  }, everyMs);
+  timer.unref();
+
+  return () => {
+    clearInterval(timer);
+    while (held.length) held.pop()?.release();
+  };
+}
