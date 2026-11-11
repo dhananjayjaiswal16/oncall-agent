@@ -1,0 +1,107 @@
+# Every published port is bound to localhost and sits in the 41xx range.
+name: oncall-agent
+
+# One image for every shop process; only `inventory` builds it.
+x-shop: &shop
+  image: oncall-agent/demo-shop
+  pull_policy: never
+  volumes:
+    - shop-logs:/var/log/shop
+
+x-health: &health
+  interval: 3s
+  timeout: 3s
+  retries: 20
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: shop
+      POSTGRES_PASSWORD: shop # local demo database only
+      POSTGRES_DB: shop
+    healthcheck:
+      <<: *health
+      test: ["CMD", "pg_isready", "-U", "shop"]
+
+  inventory:
+    <<: *shop
+    build: .
+    pull_policy: build
+    environment:
+      SERVICE: inventory
+      LOG_FILE: /var/log/shop/inventory.log
+    ports: ["127.0.0.1:4102:8080"]
+    healthcheck:
+      <<: *health
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health"]
+
+  orders:
+    <<: *shop
+    environment:
+      SERVICE: orders
+      LOG_FILE: /var/log/shop/orders.log
+      DATABASE_URL: postgres://shop:shop@postgres:5432/shop
+      INVENTORY_URL: http://inventory:8080
+    ports: ["127.0.0.1:4101:8080"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      inventory: { condition: service_healthy }
+    healthcheck:
+      <<: *health
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health"]
+
+  gateway:
+    <<: *shop
+    environment:
+      SERVICE: gateway
+      LOG_FILE: /var/log/shop/gateway.log
+      ORDERS_URL: http://orders:8080
+    ports: ["127.0.0.1:4100:8080"]
+    depends_on:
+      orders: { condition: service_healthy }
+    healthcheck:
+      <<: *health
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health"]
+
+  traffic:
+    <<: *shop
+    environment:
+      SERVICE: traffic
+      GATEWAY_URL: http://gateway:8080
+    depends_on:
+      gateway: { condition: service_healthy }
+
+  alert-sink:
+    <<: *shop
+    environment:
+      SERVICE: alert-sink
+    ports: ["127.0.0.1:4103:8080"]
+
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    volumes:
+      - ./deploy/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/alerts.yml:/etc/prometheus/alerts.yml:ro
+    ports: ["127.0.0.1:4191:9090"]
+
+  alertmanager:
+    image: prom/alertmanager:v0.35.1
+    volumes:
+      - ./deploy/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    ports: ["127.0.0.1:4193:9093"]
+
+  loki:
+    image: grafana/loki:3.6.24
+    ports: ["127.0.0.1:4110:3100"]
+
+  # Reads log files from a shared volume, so it never needs the Docker socket.
+  alloy:
+    image: grafana/alloy:v1.23.0
+    command: ["run", "/etc/alloy/config.alloy", "--storage.path=/tmp/alloy"]
+    volumes:
+      - ./deploy/config.alloy:/etc/alloy/config.alloy:ro
+      - shop-logs:/var/log/shop:ro
+
+volumes:
+  shop-logs:
