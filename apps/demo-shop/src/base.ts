@@ -67,6 +67,12 @@ export function createService({ service, version = "1.0.0", logFile }: BaseOptio
     if (!isFaultName(name) || !faults.enable(name)) {
       return reply.code(404).send({ error: "unknown fault for this service" });
     }
+    if (name === "bad-deploy") {
+      app.log.info(
+        { event: "deployment", release: "1.1.0", previous: version, change: "new bulk discount" },
+        "release deployed",
+      );
+    }
     return { active: faults.list() };
   });
   app.delete<{ Params: { name: string } }>("/admin/faults/:name", async (request, reply) => {
