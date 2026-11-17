@@ -2,9 +2,10 @@ FROM node:24-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json tsconfig.base.json ./
 COPY apps/demo-shop/package.json apps/demo-shop/
+COPY apps/agent/package.json apps/agent/
 RUN npm ci
 COPY apps apps
-RUN npm run build && npm prune --omit=dev
+RUN npm run build -w @oncall/demo-shop && npm prune --omit=dev
 
 FROM node:24-alpine
 WORKDIR /app
