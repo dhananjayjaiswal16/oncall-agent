@@ -3,6 +3,7 @@
 SETUP.md
 CLAUDE.md
 node_modules/
+.usage.json
 dist/
 coverage/
 *.log
