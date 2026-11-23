@@ -56,9 +56,9 @@ Demo shop (3 small services) --> Prometheus + Loki --> Alertmanager
 | API | NestJS | structure, well known |
 | UI | Next.js on Vercel | simple hosting for Next.js |
 | Data | Postgres, Redis | incidents and audit; job queue |
-| Agent | Claude API with a tool loop we write ourselves | you learn how agents work and can explain it |
-| Models | Claude Sonnet 5.6 to investigate, Haiku 5.5 to summarise large logs | compare others with the evals |
-| Tools | our own MCP servers | reusable, clear permission boundary |
+| Agent | Gemini API (free tier) with a tool loop we write ourselves | you learn how agents work and can explain it |
+| Model | Gemini 3.5 Flash-Lite by default, configurable | free; only synthetic demo data is sent to it |
+| Tools | plain functions first, then our own MCP servers | reusable, clear permission boundary |
 | Tracing | OpenTelemetry | see every model and tool call |
 
 **Data model:** `alert`, `incident`, `step`, `evidence`, `report`, `action`, `approval`, `eval_run`.

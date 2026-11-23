@@ -7,7 +7,7 @@ likely cause with evidence, and acts only after a person approves. See [PLAN.md]
 
 - [x] Repo, CI, Docker Compose, lint and tests
 - [x] Demo shop with metrics, logs and three faults
-- [ ] Agent in the terminal
+- [x] Agent in the terminal (read-only, Gemini)
 - [ ] Evaluation harness
 - [ ] API, web UI, approvals, deployment
 
@@ -31,6 +31,19 @@ npm run down
 | Loki         | http://127.0.0.1:4110        |
 | Prometheus   | http://127.0.0.1:4191        |
 | Alertmanager | http://127.0.0.1:4193        |
+
+## Investigate an alert
+
+Copy `.env.example` to `.env` and add a Gemini API key from [AI Studio](https://aistudio.google.com).
+Break something (below), wait for the alert, then:
+
+```sh
+npm run investigate
+```
+
+The agent only reads: alerts, metrics, logs, deployments and runbooks. It caps its own requests per
+day (`GEMINI_DAILY_BUDGET`) to stay inside the free tier. Tests use a fake model and send nothing. The free tier lets Google use
+what is sent, so point it only at this synthetic demo data.
 
 ## Break it yourself
 
