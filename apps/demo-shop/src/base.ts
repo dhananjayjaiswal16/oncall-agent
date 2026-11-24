@@ -2,6 +2,9 @@ import Fastify, { LogController, type FastifyInstance } from "fastify";
 import { Counter, Histogram, Registry, collectDefaultMetrics } from "@prometheus-io/client";
 import { FaultState, isFaultName } from "./faults.js";
 
+/** The address a bad configuration change points orders at. It does not resolve. */
+export const WRONG_INVENTORY_URL = "http://inventory-v2:8080";
+
 export interface Service {
   app: FastifyInstance;
   faults: FaultState;
@@ -23,6 +26,8 @@ export function createService({ service, version = "1.0.0", logFile }: BaseOptio
       ...(logFile ? { file: logFile } : {}),
     },
     logController: new LogController({ disableRequestLogging: true }),
+    // Do not let a connection left open by a caller hold up shutdown.
+    forceCloseConnections: true,
   });
   const faults = new FaultState(service);
   const registry = new Registry();
@@ -45,6 +50,19 @@ export function createService({ service, version = "1.0.0", logFile }: BaseOptio
 
   const internal = new Set(["/health", "/metrics", "/admin/faults", "/admin/faults/:name"]);
 
+  // A caller that gives up never gets a response, but the time it waited still counts.
+  const started = new WeakMap<object, number>();
+  app.addHook("onRequest", async (request) => {
+    started.set(request, performance.now());
+  });
+  app.addHook("onRequestAbort", async (request) => {
+    const route = request.routeOptions.url ?? "unknown";
+    const ms = performance.now() - (started.get(request) ?? performance.now());
+    requests.inc({ route, status: "499" });
+    duration.observe({ route }, ms / 1000);
+    request.log.warn({ route, ms: Math.round(ms) }, "caller gave up before the response");
+  });
+
   app.addHook("onResponse", async (request, reply) => {
     const route = request.routeOptions.url ?? "unknown";
     if (internal.has(route)) return;
@@ -66,6 +84,12 @@ export function createService({ service, version = "1.0.0", logFile }: BaseOptio
     const { name } = request.params;
     if (!isFaultName(name) || !faults.enable(name)) {
       return reply.code(404).send({ error: "unknown fault for this service" });
+    }
+    if (name === "bad-config") {
+      app.log.info(
+        { event: "config_change", key: "INVENTORY_URL", value: WRONG_INVENTORY_URL },
+        "configuration reloaded",
+      );
     }
     if (name === "bad-deploy") {
       app.log.info(

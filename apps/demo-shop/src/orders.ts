@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { Gauge } from "@prometheus-io/client";
-import type { Service } from "./base.js";
+import { WRONG_INVENTORY_URL, type Service } from "./base.js";
 
 /** The parts of a Postgres pool that the service uses. */
 export interface Db {
@@ -16,11 +16,12 @@ export interface OrderDeps {
   inventoryUrl: string;
   poolSize: number;
   timeoutMs?: number;
+  slowQuerySeconds?: number;
 }
 
 export function addOrderRoutes(
   { app, faults, registry }: Service,
-  { db, inventoryUrl, poolSize, timeoutMs = 1500 }: OrderDeps,
+  { db, inventoryUrl, poolSize, timeoutMs = 1500, slowQuerySeconds = 1.5 }: OrderDeps,
 ): void {
   new Gauge({
     name: "db_pool_in_use_ratio",
@@ -66,17 +67,37 @@ export function addOrderRoutes(
       }
 
       try {
-        const stock = await fetch(`${inventoryUrl}/stock/${encodeURIComponent(sku)}`, {
+        const base = faults.has("bad-config") ? WRONG_INVENTORY_URL : inventoryUrl;
+        const stock = await fetch(`${base}/stock/${encodeURIComponent(sku)}`, {
           signal: AbortSignal.timeout(timeoutMs),
         });
         if (!stock.ok) throw new Error(`inventory returned ${stock.status}`);
       } catch (error) {
-        request.log.error({ err: String(error), timeoutMs }, "inventory request failed");
+        const reason = (error as Error).cause;
+        request.log.error(
+          { err: String(error), ...(reason ? { reason: String(reason) } : {}), timeoutMs },
+          "inventory request failed",
+        );
         return reply.code(502).send({ error: "inventory unavailable" });
       }
 
       const id = randomUUID();
       try {
+        if (faults.has("slow-query") && quantity === 3) {
+          const started = Date.now();
+          await db.query("SELECT pg_sleep($1)", [slowQuerySeconds]);
+          request.log.warn(
+            {
+              query: "SELECT count(*) FROM orders WHERE sku = $1",
+              plan: "Seq Scan on orders",
+              ms: Date.now() - started,
+            },
+            "slow database query",
+          );
+        }
+        if (faults.has("disk-full")) {
+          throw new Error('could not extend file "base/16384/2619": No space left on device');
+        }
         await db.query("INSERT INTO orders (id, sku, quantity) VALUES ($1, $2, $3)", [
           id,
           sku,

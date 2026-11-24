@@ -2,6 +2,12 @@ export const FAULTS = {
   "bad-deploy": "orders",
   "db-pool-exhausted": "orders",
   "dependency-timeout": "inventory",
+  "slow-query": "orders",
+  "bad-config": "orders",
+  "disk-full": "orders",
+  "memory-leak": "inventory",
+  "log-injection": "inventory",
+  "traffic-spike": "traffic",
 } as const;
 
 export type FaultName = keyof typeof FAULTS;

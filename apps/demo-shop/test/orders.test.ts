@@ -51,6 +51,15 @@ describe("orders", () => {
     inventory.faults.disable("dependency-timeout");
   });
 
+  it("records the latency of a dependency even when the caller gives up", async () => {
+    inventory.faults.enable("dependency-timeout");
+    await order(1);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    inventory.faults.disable("dependency-timeout");
+    const metrics = await inventory.app.inject({ url: "/metrics" });
+    expect(metrics.body).toContain('status="499"');
+  });
+
   it("counts requests in its metrics", async () => {
     const metrics = await orders.app.inject({ url: "/metrics" });
     expect(metrics.body).toContain('http_requests_total{route="/orders",status="201"');
