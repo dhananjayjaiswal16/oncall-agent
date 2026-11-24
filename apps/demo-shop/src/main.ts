@@ -13,9 +13,7 @@ const env = (name: string): string => {
 
 const name = env("SERVICE");
 
-if (name === "traffic") {
-  await runTraffic(env("GATEWAY_URL"));
-} else {
+{
   const service = createService({
     service: name,
     version: process.env.VERSION,
@@ -24,6 +22,9 @@ if (name === "traffic") {
 
   if (name === "gateway") {
     addGatewayRoutes(service, env("ORDERS_URL"));
+  } else if (name === "traffic") {
+    // 5 checkouts a second normally, 40 during a spike.
+    void runTraffic(env("GATEWAY_URL"), () => (service.faults.has("traffic-spike") ? 25 : 200));
   } else if (name === "inventory") {
     addInventoryRoutes(service);
   } else if (name === "orders") {

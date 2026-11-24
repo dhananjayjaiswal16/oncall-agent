@@ -31,6 +31,7 @@ services:
     environment:
       SERVICE: inventory
       LOG_FILE: /var/log/shop/inventory.log
+    mem_limit: 512m
     ports: ["127.0.0.1:4102:8080"]
     healthcheck:
       <<: *health
@@ -69,6 +70,7 @@ services:
     environment:
       SERVICE: traffic
       GATEWAY_URL: http://gateway:8080
+    ports: ["127.0.0.1:4104:8080"]
     depends_on:
       gateway: { condition: service_healthy }
 

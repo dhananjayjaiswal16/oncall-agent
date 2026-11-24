@@ -13,4 +13,4 @@ alerting:
 scrape_configs:
   - job_name: shop
     static_configs:
-      - targets: ["gateway:8080", "orders:8080", "inventory:8080"]
+      - targets: ["gateway:8080", "orders:8080", "inventory:8080", "traffic:8080"]

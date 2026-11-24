@@ -1,7 +1,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 
 /** Steady fake checkouts, so that faults show up in metrics and logs. */
-export async function runTraffic(gatewayUrl: string, everyMs = 200): Promise<never> {
+export async function runTraffic(gatewayUrl: string, everyMs: () => number): Promise<never> {
   for (let i = 0; ; i++) {
     void fetch(`${gatewayUrl}/checkout`, {
       method: "POST",
@@ -12,6 +12,6 @@ export async function runTraffic(gatewayUrl: string, everyMs = 200): Promise<nev
       (response) => response.arrayBuffer(),
       () => undefined,
     );
-    await sleep(everyMs);
+    await sleep(everyMs());
   }
 }
