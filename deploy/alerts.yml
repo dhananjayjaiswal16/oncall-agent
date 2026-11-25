@@ -26,3 +26,17 @@ groups:
         labels: { severity: warning }
         annotations:
           summary: "{{ $labels.service }} is using almost all database connections"
+
+      - alert: HighMemory
+        expr: process_resident_memory_bytes > 250e6
+        for: 10s
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.service }} is using more than 250 MB of memory"
+
+      - alert: HighTraffic
+        expr: sum by (service) (rate(http_requests_total{service="gateway"}[30s])) > 15
+        for: 15s
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.service }} is receiving far more requests than usual"
