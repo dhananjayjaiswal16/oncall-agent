@@ -26,6 +26,9 @@ const call = (name: string, args: Record<string, unknown> = {}): Part => ({
 const report = (id: string) =>
   call("submit_report", {
     cause: "bad deploy",
+    category: "bad_deploy",
+    service: "orders",
+    action: "rollback",
     evidence: [{ call: id, finding: "errors" }],
     confidence: "high",
     suggestedAction: "roll back",
@@ -134,5 +137,15 @@ describe("groupLogs", () => {
     const groups = groupLogs(lines, 1);
     expect(groups).toHaveLength(1);
     expect(groups[0]?.latest).toContain("checked out");
+  });
+});
+
+describe("DailyBudget.remaining", () => {
+  it("reports what is left without using any", async () => {
+    const file = join(await mkdtemp(join(tmpdir(), "budget-")), "usage.json");
+    const budget = new DailyBudget(file, "m", 3, () => "2027-01-01");
+    await budget.take();
+    expect(await budget.remaining()).toBe(2);
+    expect(await budget.remaining()).toBe(2);
   });
 });

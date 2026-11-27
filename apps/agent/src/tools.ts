@@ -144,12 +144,12 @@ export function createTools(options: ToolOptions): Tool[] {
       },
     },
     {
-      name: "list_deployments",
-      description: "List deployments recorded in the last hours, newest first.",
+      name: "list_changes",
+      description: "List deployments and configuration changes of the last hour, newest first.",
       run: async () =>
-        (await queryLogs('{job="shop"} |= "\\"event\\":\\"deployment\\""', 60, 10)).map((line) =>
-          line.slice(0, 400),
-        ),
+        (
+          await queryLogs('{job="shop"} |~ "\\"event\\":\\"(deployment|config_change)\\""', 60, 10)
+        ).map((line) => line.slice(0, 400)),
     },
     {
       name: "read_runbook",
