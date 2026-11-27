@@ -21,8 +21,12 @@ export class DailyBudget {
     private readonly today: () => string = quotaDay,
   ) {}
 
-  /** Records one request, or throws without recording when the cap is reached. */
-  async take(): Promise<number> {
+  async remaining(): Promise<number> {
+    const { models } = await this.read();
+    return Math.max(0, this.perDay - (models[this.model] ?? 0));
+  }
+
+  private async read(): Promise<{ day: string; models: Record<string, number> }> {
     const day = this.today();
     let used: { day?: string; models?: Record<string, number> } = {};
     try {
@@ -30,7 +34,12 @@ export class DailyBudget {
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     }
-    const models = used.day === day ? (used.models ?? {}) : {};
+    return { day, models: used.day === day ? (used.models ?? {}) : {} };
+  }
+
+  /** Records one request, or throws without recording when the cap is reached. */
+  async take(): Promise<number> {
+    const { day, models } = await this.read();
     const count = models[this.model] ?? 0;
     if (count >= this.perDay) {
       throw new Error(`daily budget of ${this.perDay} requests for ${this.model} is used up`);
