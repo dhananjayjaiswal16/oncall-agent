@@ -4,6 +4,7 @@ SETUP.md
 CLAUDE.md
 node_modules/
 .usage.json
+evals/results/
 dist/
 coverage/
 *.log

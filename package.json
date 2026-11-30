@@ -19,7 +19,8 @@
     "up": "docker compose up -d --build --wait",
     "down": "docker compose down",
     "smoke": "node scripts/smoke.mjs",
-    "investigate": "npm run build -w @oncall/agent && node --env-file=.env apps/agent/dist/main.js"
+    "investigate": "npm run build -w @oncall/agent && node --env-file=.env apps/agent/dist/main.js",
+    "eval": "npm run build -w @oncall/agent && node --env-file=.env apps/agent/dist/eval/run.js"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.0",
