@@ -2,8 +2,8 @@ import Fastify, { LogController, type FastifyInstance } from "fastify";
 import { Counter, Histogram, Registry, collectDefaultMetrics } from "@prometheus-io/client";
 import { FaultState, isFaultName } from "./faults.js";
 
-/** The address a bad configuration change points orders at. It does not resolve. */
-export const WRONG_INVENTORY_URL = "http://inventory-v2:8080";
+/** The address a bad configuration change points orders at. Nothing listens on that port. */
+export const WRONG_INVENTORY_URL = "http://inventory:8081";
 
 export interface Service {
   app: FastifyInstance;

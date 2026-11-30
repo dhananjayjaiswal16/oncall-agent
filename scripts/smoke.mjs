@@ -42,7 +42,33 @@ async function waitFor(what, check, timeoutMs = 120_000) {
   throw new Error(`timed out waiting for ${what}`);
 }
 
+let current = "";
+
+/** Shows up on the run's summary page when this fails in CI. */
+process.on("uncaughtException", async (error) => {
+  const alerts = await fetch("http://127.0.0.1:4191/api/v1/alerts")
+    .then(async (r) => (await r.json()).data.alerts)
+    .catch(() => []);
+  const seen = alerts.map((x) => `${x.labels.alertname}/${x.labels.service}/${x.state}`).join(" ");
+  console.log(`::error::${error.message} | firing now: ${seen || "nothing"}`);
+  const text = (url) =>
+    fetch(url)
+      .then((r) => r.text())
+      .catch((e) => e.message);
+  const faults = await text("http://127.0.0.1:4101/admin/faults");
+  const pool = (await text("http://127.0.0.1:4101/metrics"))
+    .split("\n")
+    .filter((line) => line.startsWith("db_pool"))
+    .join(" ");
+  const logs = execSync("docker compose exec -T orders tail -n 4 /var/log/shop/orders.log")
+    .toString()
+    .replaceAll("\n", " // ");
+  console.log(`::error::current case: ${current} | faults ${faults} | ${pool} | ${logs}`);
+  process.exit(1);
+});
+
 for (const { fault, port, alert, log } of cases) {
+  current = fault;
   await waitFor("earlier alerts to clear", async () => (await firingAlerts()) === 0, 180_000);
   const url = `http://127.0.0.1:${port}/admin/faults/${fault}`;
   // Forget earlier notifications, or a repeat of the same alert would not be sent again.

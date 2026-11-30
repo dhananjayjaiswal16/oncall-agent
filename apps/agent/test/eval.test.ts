@@ -18,7 +18,7 @@ const result = (overrides: Partial<Result["report"]> = {}): Result => ({
     suggestedAction: "revert",
     ...overrides,
   },
-  outputs: { c1: "INVENTORY_URL=http://inventory-v2:8080", c2: "all quiet" },
+  outputs: { c1: "INVENTORY_URL=http://inventory:8081", c2: "all quiet" },
   modelCalls: 2,
   tokens: 10,
 });

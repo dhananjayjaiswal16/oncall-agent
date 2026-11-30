@@ -87,3 +87,4 @@ next step is safe and useful. The run refuses to start if today's request budget
 | false-alarm        | fail   | kept searching and never submitted a report |
 
 One run per scenario is too few to call this an accuracy figure. None of the scenarios is held out.
+The `bad-config` fault has since changed from a wrong hostname to a wrong port.
