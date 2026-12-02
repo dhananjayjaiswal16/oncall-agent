@@ -125,7 +125,7 @@ export function startPoolLeak({ app, faults }: Service, db: Db, poolSize: number
     busy = true;
     try {
       if (faults.has("db-pool-exhausted")) {
-        while (held.length < poolSize) {
+        while (held.length < poolSize && faults.has("db-pool-exhausted")) {
           held.push(await db.connect());
           app.log.warn({ held: held.length, poolSize }, "connection checked out by report job");
         }

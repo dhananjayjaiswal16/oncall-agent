@@ -8,10 +8,10 @@ export async function runTraffic(gatewayUrl: string, everyMs: () => number): Pro
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ sku: `SKU-${i % 20}`, quantity: (i % 3) + 1 }),
       signal: AbortSignal.timeout(6000),
-    }).then(
-      (response) => response.arrayBuffer(),
-      () => undefined,
-    );
+    })
+      .then((response) => response.arrayBuffer())
+      // A reset or timeout while sending or reading must not stop the generator.
+      .catch(() => undefined);
     await sleep(everyMs());
   }
 }

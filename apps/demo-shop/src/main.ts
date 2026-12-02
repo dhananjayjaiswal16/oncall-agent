@@ -33,7 +33,13 @@ const name = env("SERVICE");
       connectionString: env("DATABASE_URL"),
       max: poolSize,
       connectionTimeoutMillis: 1000,
+      query_timeout: 5000,
     });
+    // Without listeners, a dropped database connection would end the process.
+    const onDbError = (error: Error) =>
+      service.app.log.error({ err: String(error) }, "database connection lost");
+    db.on("error", onDbError);
+    db.on("connect", (client) => client.on("error", onDbError));
     await db.query(
       "CREATE TABLE IF NOT EXISTS orders (id uuid PRIMARY KEY, sku text NOT NULL, quantity int NOT NULL)",
     );
