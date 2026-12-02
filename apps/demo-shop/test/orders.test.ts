@@ -60,6 +60,26 @@ describe("orders", () => {
     expect(metrics.body).toContain('status="499"');
   });
 
+  it("records an abandoned POST once, as 499", async () => {
+    const slow = createService({ service: "orders" });
+    slow.app.post("/slow", async () => new Promise((resolve) => setTimeout(resolve, 150, {})));
+    const url = await slow.app.listen({ port: 0 });
+    await expect(
+      fetch(`${url}/slow`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: "{}",
+        signal: AbortSignal.timeout(30),
+      }),
+    ).rejects.toThrow();
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    const metrics = (await slow.app.inject({ url: "/metrics" })).body;
+    const counted = metrics.split("\n").filter((l) => l.startsWith("http_requests_total{"));
+    expect(counted).toHaveLength(1);
+    expect(counted[0]).toContain('status="499"');
+    await slow.app.close();
+  });
+
   it("counts requests in its metrics", async () => {
     const metrics = await orders.app.inject({ url: "/metrics" });
     expect(metrics.body).toContain('http_requests_total{route="/orders",status="201"');

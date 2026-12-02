@@ -51,21 +51,22 @@ export function createService({ service, version = "1.0.0", logFile }: BaseOptio
   const internal = new Set(["/health", "/metrics", "/admin/faults", "/admin/faults/:name"]);
 
   // A caller that gives up never gets a response, but the time it waited still counts.
-  const started = new WeakMap<object, number>();
-  app.addHook("onRequest", async (request) => {
-    started.set(request, performance.now());
-  });
-  app.addHook("onRequestAbort", async (request) => {
+  app.addHook("onRequest", async (request, reply) => {
     const route = request.routeOptions.url ?? "unknown";
-    const ms = performance.now() - (started.get(request) ?? performance.now());
-    requests.inc({ route, status: "499" });
-    duration.observe({ route }, ms / 1000);
-    request.log.warn({ route, ms: Math.round(ms) }, "caller gave up before the response");
+    if (internal.has(route)) return;
+    const started = performance.now();
+    reply.raw.once("close", () => {
+      if (reply.raw.writableFinished) return;
+      const ms = performance.now() - started;
+      requests.inc({ route, status: "499" });
+      duration.observe({ route }, ms / 1000);
+      request.log.warn({ route, ms: Math.round(ms) }, "caller gave up before the response");
+    });
   });
 
   app.addHook("onResponse", async (request, reply) => {
     const route = request.routeOptions.url ?? "unknown";
-    if (internal.has(route)) return;
+    if (internal.has(route) || (reply.raw.destroyed && !reply.raw.writableFinished)) return;
     requests.inc({ route, status: String(reply.statusCode) });
     duration.observe({ route }, reply.elapsedTime / 1000);
     const entry = { route, status: reply.statusCode, ms: Math.round(reply.elapsedTime) };
