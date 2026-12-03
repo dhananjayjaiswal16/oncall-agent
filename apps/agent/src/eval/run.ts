@@ -3,6 +3,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { AgentGaveUp, QuotaExhausted } from "../errors.js";
 import { investigate, type Result } from "../investigate.js";
 import { setup } from "../setup.js";
 import { SCENARIOS, type Scenario } from "./scenarios.js";
@@ -10,6 +11,8 @@ import { score, type Score } from "./score.js";
 
 /** A typical investigation takes two to four requests. */
 const EXPECTED_REQUESTS = 4;
+/** Normal traffic recorded before the fault, so that the agent can tell what changed. */
+const BASELINE_MS = 120_000;
 
 const { values } = parseArgs({
   options: { only: { type: "string", multiple: true }, runs: { type: "string", default: "1" } },
@@ -42,7 +45,7 @@ async function firingAlerts(): Promise<{ state: string; labels: { alertname: str
 async function inject(scenario: Scenario): Promise<string> {
   compose("down", "-v");
   compose("up", "-d", "--wait");
-  await sleep(30_000); // a healthy baseline to compare against
+  await sleep(BASELINE_MS);
   for (const [port, fault] of scenario.faults) {
     const response = await fetch(`http://127.0.0.1:${port}/admin/faults/${fault}`, {
       method: "POST",
@@ -68,11 +71,41 @@ interface Row {
   calls?: number;
   tokens?: number;
   seconds?: number;
+  /** The agent failed to produce a report. This counts against the score. */
+  gaveUp?: string;
+  /** Something else broke, so the run says nothing about the agent. */
   error?: string;
 }
 
 const rows: Row[] = [];
 const mark = (ok: boolean) => (ok ? "ok " : "NO ");
+
+const directory = new URL("evals/results/", root);
+await mkdir(directory, { recursive: true });
+const file = new URL(`${new Date().toISOString().replaceAll(":", "-")}.json`, directory);
+
+function summary() {
+  const passed = rows.filter((row) => row.score?.passed).length;
+  const errors = rows.filter((row) => row.error).length;
+  return { passed, scored: rows.length - errors, errors };
+}
+
+// Written after every run, so that nothing paid for with quota can be lost.
+const save = () =>
+  writeFile(file, JSON.stringify({ model: modelName, runs, ...summary(), rows }, null, 2));
+
+function tearDown() {
+  try {
+    compose("down", "-v");
+  } catch (error) {
+    console.error(`Could not stop the shop: ${(error as Error).message}`);
+  }
+}
+
+process.once("SIGINT", () => {
+  tearDown();
+  process.exit(130);
+});
 
 console.log(`Evaluating ${modelName}: ${chosen.length} scenarios x ${runs}\n`);
 console.log("scenario             category service evidence action  calls  tokens  time");
@@ -102,25 +135,24 @@ try {
             `${String(result.modelCalls).padEnd(6)} ${String(result.tokens).padEnd(7)} ${seconds}s`,
         );
       } catch (error) {
-        // An error is not a wrong answer, so it is reported apart from the score.
         const message = (error as Error).message.slice(0, 200);
-        rows.push({ scenario: scenario.name, run, error: message });
-        console.log(`${name} ERROR ${message}`);
-        if (/daily budget|PerDay/.test(message)) throw error;
+        const gaveUp = error instanceof AgentGaveUp;
+        rows.push({
+          scenario: scenario.name,
+          run,
+          ...(gaveUp ? { gaveUp: message } : { error: message }),
+        });
+        console.log(`${name} ${gaveUp ? "FAIL " : "ERROR"} ${message}`);
+        if (error instanceof QuotaExhausted) throw error;
       }
+      await save();
     }
   }
 } finally {
-  compose("down", "-v");
-  const scored = rows.filter((row) => row.score);
-  const passed = scored.filter((row) => row.score?.passed).length;
-  const errors = rows.length - scored.length;
-  console.log(`\nPassed ${passed} of ${scored.length} scored runs, ${errors} errors.`);
+  await save();
+  tearDown();
+  const { passed, scored, errors } = summary();
+  console.log(`\nPassed ${passed} of ${scored} scored runs, ${errors} errors.`);
   console.log(`${await budget.remaining()} of ${budget.perDay} requests left today.`);
-
-  const directory = new URL("evals/results/", root);
-  await mkdir(directory, { recursive: true });
-  const file = new URL(`${new Date().toISOString().replaceAll(":", "-")}.json`, directory);
-  await writeFile(file, JSON.stringify({ model: modelName, runs, passed, errors, rows }, null, 2));
   console.log(`Details: ${fileURLToPath(file)}`);
 }

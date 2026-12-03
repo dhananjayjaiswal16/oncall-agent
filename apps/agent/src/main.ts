@@ -5,9 +5,13 @@ const { modelName, model, budget, tools } = setup();
 
 let alert = process.argv.slice(2).join(" ");
 if (!alert) {
-  const firing = (await tools.find((t) => t.name === "list_alerts")!.run({})) as {
-    state: string;
-  }[];
+  let firing: { state: string }[];
+  try {
+    firing = (await tools.find((t) => t.name === "list_alerts")!.run({})) as typeof firing;
+  } catch {
+    console.error("Could not reach Prometheus. Is the shop running? Start it with: npm run up");
+    process.exit(1);
+  }
   const active = firing.filter((a) => a.state === "firing");
   if (!active.length) {
     console.log("No alerts are firing.");

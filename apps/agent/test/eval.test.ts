@@ -18,7 +18,10 @@ const result = (overrides: Partial<Result["report"]> = {}): Result => ({
     suggestedAction: "revert",
     ...overrides,
   },
-  outputs: { c1: "INVENTORY_URL=http://inventory:8081", c2: "all quiet" },
+  sources: {
+    c1: { tool: "search_logs", args: {}, output: "connect ECONNREFUSED 10.0.0.2:8081" },
+    c2: { tool: "search_logs", args: { contains: ":8081" }, output: "[]" },
+  },
   modelCalls: 2,
   tokens: 10,
 });
@@ -35,6 +38,28 @@ describe("score", () => {
 
   it("fails a right cause with a wrong action", () => {
     expect(score(scenario, result({ action: "restart" })).passed).toBe(false);
+  });
+});
+
+describe("evidence from metrics", () => {
+  const traffic = SCENARIOS.find((s) => s.name === "traffic-spike")!;
+  const measured = (output: string): Result => ({
+    ...result({ evidence: [{ call: "c1", finding: "rate rose" }] }),
+    sources: {
+      c1: {
+        tool: "query_metrics",
+        args: { promql: "sum(rate(http_requests_total[1m]))" },
+        output,
+      },
+    },
+  });
+
+  it("accepts an aggregated query whose result lost the metric name", () => {
+    expect(score(traffic, measured('{"series":[{"metric":{},"values":[]}]}')).evidence).toBe(true);
+  });
+
+  it("rejects a query that returned nothing", () => {
+    expect(score(traffic, measured('{"series":[]}')).evidence).toBe(false);
   });
 });
 

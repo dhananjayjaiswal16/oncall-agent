@@ -69,7 +69,7 @@ export const SCENARIOS: Scenario[] = [
     category: "config_error",
     service: "orders",
     actions: ["revert_config"],
-    proof: /inventory:8081/,
+    proof: /:8081\b/,
   },
   {
     name: "disk-full",

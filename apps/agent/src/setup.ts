@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { DailyBudget, defaultLimits } from "./budget.js";
+import { DailyBudget, defaultLimits, parseDailyCap } from "./budget.js";
 import { Gemini } from "./gemini.js";
 import { createTools } from "./tools.js";
 
@@ -14,7 +14,7 @@ export function setup() {
   const budget = new DailyBudget(
     fileURLToPath(new URL(".usage.json", root)),
     modelName,
-    Number(process.env.GEMINI_DAILY_BUDGET) || limits.perDay,
+    parseDailyCap(process.env.GEMINI_DAILY_BUDGET, limits.perDay),
   );
   const model = new Gemini({
     apiKey,

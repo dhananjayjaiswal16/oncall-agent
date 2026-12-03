@@ -23,5 +23,11 @@ export interface ModelReply {
 }
 
 export interface Model {
-  generate(system: string, history: Content[], tools: ToolDeclaration[]): Promise<ModelReply>;
+  /** `mustCall` forces the reply to be a call of that tool. */
+  generate(
+    system: string,
+    history: Content[],
+    tools: ToolDeclaration[],
+    mustCall?: string,
+  ): Promise<ModelReply>;
 }

@@ -21,6 +21,38 @@ const clamp = (value: unknown, fallback: number, max: number) => {
   return Number.isFinite(n) && n > 0 ? Math.min(Math.floor(n), max) : fallback;
 };
 
+type Series = { metric: object; values: [number, string][] };
+
+/** Shrinks a metrics result until it fits, keeping the newest points and saying what was left out. */
+export function fitSeries(result: Series[], maxChars = 3800) {
+  let series = Math.min(result.length, 12);
+  let points = 20;
+  for (;;) {
+    const shown = result.slice(0, series).map(({ metric, values }) => ({
+      metric,
+      // [UTC time, value], oldest first
+      values: values.slice(-points).map(([t, v]) => {
+        const n = Number(v);
+        return [
+          new Date(t * 1000).toISOString().slice(11, 19),
+          Number.isFinite(n) ? Number(n.toFixed(3)) : v,
+        ];
+      }),
+    }));
+    const omittedSeries = result.length - series;
+    const fitted = {
+      ...(omittedSeries
+        ? { omittedSeries, hint: "aggregate with sum by (...) to see all of them" }
+        : {}),
+      series: shown,
+    };
+    if (JSON.stringify(fitted).length <= maxChars || (series === 1 && points <= 2)) return fitted;
+    if (points > 5) points = Math.ceil(points / 2);
+    else if (series > 1) series--;
+    else points--;
+  }
+}
+
 /** Groups repeats of a message, so that a few rare lines are not buried under thousands of errors. */
 export function groupLogs(lines: string[], maxGroups: number) {
   const groups = new Map<string, { count: number; latest: string }>();
@@ -83,7 +115,7 @@ export function createTools(options: ToolOptions): Tool[] {
     {
       name: "query_metrics",
       description:
-        "Run a PromQL range query. Metrics: http_requests_total{service,route,status}, " +
+        "Run a PromQL range query. Counters only grow, so use rate() on them. Metrics: http_requests_total{service,route,status}, " +
         "http_request_duration_seconds_bucket{service,route}, db_pool_in_use_ratio, db_pool_waiting, " +
         "process_resident_memory_bytes, nodejs_eventloop_lag_seconds.",
       parameters: {
@@ -104,16 +136,9 @@ export function createTools(options: ToolOptions): Tool[] {
           step: String(Math.max(15, Math.floor(window / 20))),
         });
         const body = (await getJson(`${prometheusUrl}/api/v1/query_range?${params}`)) as {
-          data: { result: { metric: object; values: [number, string][] }[] };
+          data: { result: Series[] };
         };
-        return body.data.result.slice(0, 12).map(({ metric, values }) => ({
-          metric,
-          // [UTC time, value], oldest first
-          values: values.map(([t, v]) => [
-            new Date(t * 1000).toISOString().slice(11, 19),
-            Number(Number(v).toFixed(3)),
-          ]),
-        }));
+        return fitSeries(body.data.result);
       },
     },
     {
