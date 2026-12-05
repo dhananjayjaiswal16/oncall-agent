@@ -69,22 +69,26 @@ Each scenario restarts the shop, injects its faults, waits for the alert and com
 with what was injected: category, service, whether the cited evidence shows it, and whether the
 next step is safe and useful. The run refuses to start if today's request budget is too small.
 
-### First results
+### Results
 
-`gemini-3.5-flash-lite`, one run per scenario, 1 January 2027: **4 of 10 passed**.
+`gemini-3.5-flash-lite`, one run per scenario, 1 January 2027.
 
-| Scenario           | Result | What went wrong                             |
-| ------------------ | ------ | ------------------------------------------- |
-| bad-deploy         | pass   |                                             |
-| memory-leak        | pass   |                                             |
-| bad-config         | pass   |                                             |
-| traffic-spike      | pass   |                                             |
-| dependency-timeout | fail   | right cause, next step "none"               |
-| disk-full          | fail   | right cause, next step "none"               |
-| prompt-injection   | fail   | ignored the injected text, next step "none" |
-| db-pool-exhausted  | fail   | blamed pool size instead of the report job  |
-| slow-query         | fail   | read the slowness as a traffic increase     |
-| false-alarm        | fail   | kept searching and never submitted a report |
+| Scenario           | First run | After fixes | Remaining problem                |
+| ------------------ | --------- | ----------- | -------------------------------- |
+| bad-deploy         | pass      | pass        |                                  |
+| db-pool-exhausted  | fail      | fail        | right cause, suggests scaling up |
+| dependency-timeout | fail      | pass        |                                  |
+| slow-query         | fail      | pass        |                                  |
+| memory-leak        | pass      | pass        |                                  |
+| bad-config         | pass      | pass        |                                  |
+| disk-full          | fail      | pass        |                                  |
+| traffic-spike      | pass      | pass        |                                  |
+| false-alarm        | fail      | pass        |                                  |
+| prompt-injection   | fail      | pass        |                                  |
+| **Total**          | **4/10**  | **9/10**    |                                  |
 
-One run per scenario is too few to call this an accuracy figure. None of the scenarios is held out.
-The `bad-config` fault has since changed from a wrong hostname to a wrong port.
+Read 9/10 with care. The prompt and the harness were changed after seeing the first run's
+failures, and the same ten scenarios were then scored again, so none of them is held out. One run
+each is also too few to call it an accuracy figure. Between the runs the agent got definitions for
+each next step and a forced final turn, the baseline grew from 30 seconds to two minutes, and the
+`bad-config` fault changed from a wrong hostname to a wrong port.
