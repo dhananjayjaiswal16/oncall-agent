@@ -12,7 +12,8 @@ export function setup() {
   const limits = defaultLimits(modelName);
   const root = new URL("../../../", import.meta.url);
   const budget = new DailyBudget(
-    fileURLToPath(new URL(".usage.json", root)),
+    // One file for the host and the worker container, so that they share one cap.
+    process.env.USAGE_FILE || fileURLToPath(new URL(".data/usage/usage.json", root)),
     modelName,
     parseDailyCap(process.env.GEMINI_DAILY_BUDGET, limits.perDay),
   );
@@ -20,6 +21,7 @@ export function setup() {
     apiKey,
     model: modelName,
     minIntervalMs: limits.minIntervalMs,
+    baseUrl: process.env.GEMINI_BASE_URL || undefined,
     beforeRequest: () => budget.take(),
   });
   const tools = createTools({

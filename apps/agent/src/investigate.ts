@@ -53,6 +53,8 @@ export interface Step {
   tool: string;
   args: Record<string, unknown>;
   failed: boolean;
+  /** What the tool returned, or why it failed. */
+  output: string;
 }
 
 export interface Limits {
@@ -98,7 +100,7 @@ const REPORT_TOOL: ToolDeclaration = {
         description:
           "The safest useful next step. rollback: undo a deployment. revert_config: undo a " +
           "configuration change. restart: restart a process to free what it holds. scale: add " +
-          "capacity. investigate: something is wrong and a person has to look further or fix it, " +
+          "capacity, only for real extra demand; more capacity does not fix a leak or a bug. investigate: something is wrong and a person has to look further or fix it, " +
           "including an outside dependency or a full disk. none: only when nothing is wrong.",
       },
       evidence: {
@@ -158,7 +160,7 @@ export async function investigate(
   model: Model,
   tools: Tool[],
   alert: string,
-  onStep: (step: Step) => void = () => undefined,
+  onStep: (step: Step) => void | Promise<void> = () => undefined,
   limits: Limits = DEFAULT_LIMITS,
 ): Promise<Result> {
   const declarations = [
@@ -195,17 +197,19 @@ export async function investigate(
       } else {
         const call = `c${++callCount}`;
         let failed = false;
+        let output: string;
         try {
           const tool = tools.find((candidate) => candidate.name === name);
           if (!tool) throw new Error(`unknown tool ${name}`);
-          const output = truncate(JSON.stringify(await tool.run(args)), limits.maxToolChars);
+          output = truncate(JSON.stringify(await tool.run(args)), limits.maxToolChars);
           sources[call] = { tool: name, args, output };
           response = { call, result: output };
         } catch (error) {
           failed = true;
-          response = { call, error: String(error) };
+          output = String(error);
+          response = { call, error: output };
         }
-        onStep({ call, tool: name, args, failed });
+        await onStep({ call, tool: name, args, failed, output });
       }
       responses.push({ functionResponse: { id, name, response } });
     }

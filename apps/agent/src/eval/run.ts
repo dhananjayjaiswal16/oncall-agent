@@ -43,7 +43,7 @@ async function firingAlerts(): Promise<{ state: string; labels: { alertname: str
 }
 
 async function inject(scenario: Scenario): Promise<string> {
-  compose("down", "-v");
+  compose("--profile", "agent", "down", "-v");
   compose("up", "-d", "--wait");
   await sleep(BASELINE_MS);
   for (const [port, fault] of scenario.faults) {
@@ -96,7 +96,7 @@ const save = () =>
 
 function tearDown() {
   try {
-    compose("down", "-v");
+    compose("--profile", "agent", "down", "-v");
   } catch (error) {
     console.error(`Could not stop the shop: ${(error as Error).message}`);
   }

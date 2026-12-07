@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { QuotaExhausted } from "./errors.js";
+import { QuotaExhausted, RequestRejected } from "./errors.js";
 import type { Content, Model, ModelReply, ToolDeclaration } from "./model.js";
 
 export interface GeminiOptions {
@@ -8,6 +8,8 @@ export interface GeminiOptions {
   attempts?: number;
   retryMs?: number;
   fetchFn?: typeof fetch;
+  /** Another address for the API, used by tests with a fake server. */
+  baseUrl?: string;
   /** Pause between requests, to stay under the per-minute limit. */
   minIntervalMs?: number;
   /** Called before every request, including retries. Throws to stop. */
@@ -42,7 +44,8 @@ export class Gemini implements Model {
     for (let attempt = 1; ; attempt++) {
       const outcome = await this.send(request);
       if ("reply" in outcome) return outcome.reply;
-      if (!outcome.retry || attempt >= attempts) throw new Error(outcome.error);
+      if (!outcome.retry) throw new RequestRejected(outcome.error);
+      if (attempt >= attempts) throw new Error(outcome.error);
       await sleep(retryMs * attempt);
     }
   }
@@ -51,6 +54,7 @@ export class Gemini implements Model {
     body: string,
   ): Promise<{ reply: ModelReply } | { error: string; retry: boolean }> {
     const { apiKey, model, fetchFn = fetch, minIntervalMs = 0, beforeRequest } = this.options;
+    const { baseUrl = "https://generativelanguage.googleapis.com" } = this.options;
 
     const wait = this.lastRequest + minIntervalMs - Date.now();
     if (wait > 0) await sleep(wait);
@@ -60,15 +64,12 @@ export class Gemini implements Model {
     let status: number;
     let text: string;
     try {
-      const response = await fetchFn(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-        {
-          method: "POST",
-          headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
-          body,
-          signal: AbortSignal.timeout(90_000),
-        },
-      );
+      const response = await fetchFn(`${baseUrl}/v1beta/models/${model}:generateContent`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
+        body,
+        signal: AbortSignal.timeout(90_000),
+      });
       status = response.status;
       text = await response.text();
     } catch (error) {

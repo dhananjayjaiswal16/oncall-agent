@@ -3,6 +3,10 @@
 SETUP.md
 CLAUDE.md
 node_modules/
+.data/*
+!.data/usage/
+.data/usage/*
+!.data/usage/.gitkeep
 .usage.json
 evals/results/
 dist/

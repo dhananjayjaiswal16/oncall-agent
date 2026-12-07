@@ -1,4 +1,5 @@
 import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { dirname } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { QuotaExhausted } from "./errors.js";
 
@@ -43,11 +44,15 @@ export class DailyBudget {
         );
       }
       models[this.model] = count + 1;
-      // Rename is atomic, so an interrupted run cannot leave half a file behind.
-      const temporary = `${this.file}.${process.pid}.tmp`;
-      await writeFile(temporary, JSON.stringify({ day, models }));
-      await rename(temporary, this.file);
+      await this.write({ day, models });
       return count + 1;
+    });
+  }
+
+  /** Fails now, not in the middle of an investigation, if the count cannot be written. */
+  async verify(): Promise<void> {
+    await this.locked(async () => {
+      await this.write(await this.read());
     });
   }
 
@@ -56,8 +61,16 @@ export class DailyBudget {
     return Math.max(0, this.perDay - (models[this.model] ?? 0));
   }
 
+  private async write(usage: { day: string; models: Record<string, number> }): Promise<void> {
+    // Rename is atomic, so an interrupted run cannot leave half a file behind.
+    const temporary = `${this.file}.${process.pid}.tmp`;
+    await writeFile(temporary, JSON.stringify(usage));
+    await rename(temporary, this.file);
+  }
+
   private async locked<T>(work: () => Promise<T>): Promise<T> {
     const lock = `${this.file}.lock`;
+    await mkdir(dirname(this.file), { recursive: true });
     for (let attempt = 0; ; attempt++) {
       try {
         await mkdir(lock);
