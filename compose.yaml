@@ -26,7 +26,7 @@ services:
 
   inventory:
     <<: *shop
-    build: .
+    build: { context: ., target: shop }
     pull_policy: build
     environment:
       SERVICE: inventory
@@ -79,6 +79,68 @@ services:
     environment:
       SERVICE: alert-sink
     ports: ["127.0.0.1:4103:8080"]
+
+  # Incidents live here. It is a folder on disk, so `docker compose down -v` does not erase them.
+  store:
+    image: postgres:17-alpine
+    restart: on-failure:5
+    environment:
+      POSTGRES_USER: oncall
+      POSTGRES_PASSWORD: oncall # local only, bound to localhost
+      POSTGRES_DB: oncall
+    volumes:
+      - ./.data/store:/var/lib/postgresql/data
+    ports: ["127.0.0.1:4120:5432"]
+    healthcheck:
+      <<: *health
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "oncall"]
+
+  queue:
+    image: redis:8-alpine
+    restart: on-failure:5
+    ports: ["127.0.0.1:4121:6379"]
+    healthcheck:
+      <<: *health
+      test: ["CMD", "redis-cli", "ping"]
+
+  api:
+    build: { context: ., target: server }
+    image: oncall-agent/server
+    pull_policy: build
+    restart: on-failure:5
+    environment: &server-env
+      DATABASE_URL: postgres://oncall:oncall@store:5432/oncall
+      REDIS_URL: redis://queue:6379
+    ports: ["127.0.0.1:4105:8080"]
+    depends_on:
+      store: { condition: service_healthy }
+      queue: { condition: service_healthy }
+    healthcheck:
+      <<: *health
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health"]
+
+  # Calls the model, which uses up free quota, so it only runs when asked for.
+  worker:
+    image: oncall-agent/server
+    pull_policy: never
+    profiles: [agent]
+    command: ["node", "apps/server/dist/worker.js"]
+    restart: on-failure:3
+    # The host's user on Linux, so that both can write the shared request count.
+    user: ${WORKER_USER:-node}
+    stop_grace_period: 2m
+    environment:
+      <<: *server-env
+      PROMETHEUS_URL: http://prometheus:9090
+      LOKI_URL: http://loki:3100
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-}
+      GEMINI_DAILY_BUDGET: ${GEMINI_DAILY_BUDGET:-}
+      MAX_INVESTIGATIONS_PER_HOUR: ${MAX_INVESTIGATIONS_PER_HOUR:-}
+    volumes:
+      - ./.data/usage:/app/.data/usage
+    depends_on:
+      api: { condition: service_healthy }
 
   prometheus:
     image: prom/prometheus:v3.17.0

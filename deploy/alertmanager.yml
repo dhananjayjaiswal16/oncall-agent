@@ -9,3 +9,4 @@ receivers:
   - name: agent
     webhook_configs:
       - url: http://alert-sink:8080/alerts
+      - url: http://api:8080/webhooks/alertmanager
