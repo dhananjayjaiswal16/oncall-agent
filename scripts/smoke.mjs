@@ -44,6 +44,8 @@ async function waitFor(what, check, timeoutMs = 120_000) {
 
 let current = "";
 
+const incidents = async () => await (await fetch("http://127.0.0.1:4105/incidents")).json();
+
 /** Shows up on the run's summary page when this fails in CI. */
 process.on("uncaughtException", async (error) => {
   const alerts = await fetch("http://127.0.0.1:4191/api/v1/alerts")
@@ -86,3 +88,8 @@ for (const { fault, port, alert, log } of cases) {
     await fetch(url, { method: "DELETE" });
   }
 }
+
+// The same alerts also go to the incident API.
+const recorded = await incidents();
+if (!recorded.length) throw new Error("Alertmanager's alerts did not reach the incident API");
+console.log(`PASS the incident API recorded ${recorded.length} incident(s) from Alertmanager`);
