@@ -23,7 +23,6 @@ export interface ModelReply {
 }
 
 export interface Model {
-  /** `mustCall` forces the reply to be a call of that tool. */
   generate(
     system: string,
     history: Content[],

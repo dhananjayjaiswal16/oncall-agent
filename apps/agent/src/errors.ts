@@ -1,8 +1,9 @@
-/** The agent ran out of steps or tokens without an acceptable report. */
-export class AgentGaveUp extends Error {}
+/** Trying again would only spend more requests. */
+export abstract class PermanentFailure extends Error {}
 
-/** The provider refused the request itself, for example a wrong key or model name. */
-export class RequestRejected extends Error {}
+export class AgentGaveUp extends PermanentFailure {}
 
-/** No more model requests today, whether by our cap or the provider's quota. */
-export class QuotaExhausted extends Error {}
+/** For example a wrong key or model name. */
+export class RequestRejected extends PermanentFailure {}
+
+export class QuotaExhausted extends PermanentFailure {}

@@ -1,4 +1,5 @@
 import { setTimeout as sleep } from "node:timers/promises";
+import { z } from "zod";
 import { QuotaExhausted, RequestRejected } from "./errors.js";
 import type { Content, Model, ModelReply, ToolDeclaration } from "./model.js";
 
@@ -8,13 +9,31 @@ export interface GeminiOptions {
   attempts?: number;
   retryMs?: number;
   fetchFn?: typeof fetch;
-  /** Another address for the API, used by tests with a fake server. */
   baseUrl?: string;
-  /** Pause between requests, to stay under the per-minute limit. */
   minIntervalMs?: number;
-  /** Called before every request, including retries. Throws to stop. */
   beforeRequest?: () => Promise<unknown>;
 }
+
+class TransientError extends Error {}
+
+// Loose objects keep fields such as thoughtSignature, which have to be sent back as received.
+const partSchema = z.looseObject({
+  functionCall: z
+    .looseObject({ name: z.string(), args: z.record(z.string(), z.unknown()).optional() })
+    .optional(),
+});
+
+const replySchema = z.object({
+  candidates: z
+    .array(
+      z.object({
+        content: z.looseObject({ parts: z.array(partSchema).min(1) }).optional(),
+        finishReason: z.string().optional(),
+      }),
+    )
+    .optional(),
+  usageMetadata: z.object({ totalTokenCount: z.number().optional() }).optional(),
+});
 
 export class Gemini implements Model {
   private lastRequest = 0;
@@ -42,17 +61,28 @@ export class Gemini implements Model {
     });
 
     for (let attempt = 1; ; attempt++) {
-      const outcome = await this.send(request);
-      if ("reply" in outcome) return outcome.reply;
-      if (!outcome.retry) throw new RequestRejected(outcome.error);
-      if (attempt >= attempts) throw new Error(outcome.error);
-      await sleep(retryMs * attempt);
+      try {
+        return await this.send(request);
+      } catch (error) {
+        if (!(error instanceof TransientError) || attempt >= attempts) throw error;
+        await sleep(retryMs * attempt);
+      }
     }
   }
 
-  private async send(
-    body: string,
-  ): Promise<{ reply: ModelReply } | { error: string; retry: boolean }> {
+  private async send(body: string): Promise<ModelReply> {
+    const { status, text } = await this.post(body);
+
+    if (status !== 200) {
+      const message = `Gemini request failed with ${status}: ${text.slice(0, 500)}`;
+      if (status === 429 && text.includes("PerDay")) throw new QuotaExhausted(message);
+      if (status === 429 || status >= 500) throw new TransientError(message);
+      throw new RequestRejected(message);
+    }
+    return parseReply(text);
+  }
+
+  private async post(body: string): Promise<{ status: number; text: string }> {
     const { apiKey, model, fetchFn = fetch, minIntervalMs = 0, beforeRequest } = this.options;
     const { baseUrl = "https://generativelanguage.googleapis.com" } = this.options;
 
@@ -61,8 +91,6 @@ export class Gemini implements Model {
     await beforeRequest?.();
     this.lastRequest = Date.now();
 
-    let status: number;
-    let text: string;
     try {
       const response = await fetchFn(`${baseUrl}/v1beta/models/${model}:generateContent`, {
         method: "POST",
@@ -70,31 +98,27 @@ export class Gemini implements Model {
         body,
         signal: AbortSignal.timeout(90_000),
       });
-      status = response.status;
-      text = await response.text();
+      return { status: response.status, text: await response.text() };
     } catch (error) {
-      return { error: `Gemini could not be reached: ${String(error)}`, retry: true };
+      throw new TransientError(`Gemini could not be reached: ${String(error)}`);
     }
-
-    if (status !== 200) {
-      const error = `Gemini request failed with ${status}: ${text.slice(0, 500)}`;
-      // Retrying cannot help once the day's quota is gone.
-      if (status === 429 && text.includes("PerDay")) throw new QuotaExhausted(error);
-      return { error, retry: status === 429 || status >= 500 };
-    }
-
-    const parsed = JSON.parse(text) as {
-      candidates?: { content?: Content; finishReason?: string }[];
-      usageMetadata?: { totalTokenCount?: number };
-    };
-    const candidate = parsed.candidates?.[0];
-    if (!candidate?.content?.parts?.length) {
-      return {
-        error: `Gemini returned no content (${candidate?.finishReason ?? "unknown"})`,
-        retry: true,
-      };
-    }
-    const tokens = parsed.usageMetadata?.totalTokenCount ?? 0;
-    return { reply: { content: candidate.content, tokens } };
   }
+}
+
+function parseReply(text: string): ModelReply {
+  let parsed;
+  try {
+    parsed = replySchema.parse(JSON.parse(text));
+  } catch (cause) {
+    throw new TransientError("Gemini sent a reply that could not be read", { cause });
+  }
+  const candidate = parsed.candidates?.[0];
+  if (!candidate?.content) {
+    const reason = candidate?.finishReason ?? "unknown";
+    throw new TransientError(`Gemini returned no content (${reason})`);
+  }
+  return {
+    content: candidate.content as unknown as Content,
+    tokens: parsed.usageMetadata?.totalTokenCount ?? 0,
+  };
 }

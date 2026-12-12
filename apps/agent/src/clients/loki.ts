@@ -1,0 +1,33 @@
+import { z } from "zod";
+import { getJson } from "./http.js";
+
+const rangeSchema = z.object({
+  data: z.object({
+    result: z.array(z.object({ values: z.array(z.tuple([z.string(), z.string()])) })),
+  }),
+});
+
+export class Loki {
+  constructor(
+    private readonly url: string,
+    private readonly fetchFn: typeof fetch = fetch,
+    private readonly now: () => number = Date.now,
+  ) {}
+
+  async query(logql: string, minutes: number, limit: number): Promise<string[]> {
+    const params = new URLSearchParams({
+      query: logql,
+      start: `${(this.now() - minutes * 60_000) * 1_000_000}`,
+      end: `${this.now() * 1_000_000}`,
+      limit: String(limit),
+      direction: "backward",
+    });
+    const url = `${this.url}/loki/api/v1/query_range?${params}`;
+    const body = await getJson(url, rangeSchema, this.fetchFn);
+    return body.data.result
+      .flatMap((stream) => stream.values)
+      .sort((a, b) => b[0].localeCompare(a[0]))
+      .slice(0, limit)
+      .map(([, line]) => line);
+  }
+}

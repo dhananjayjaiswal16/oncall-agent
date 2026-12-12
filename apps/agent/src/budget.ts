@@ -1,7 +1,13 @@
 import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { z } from "zod";
 import { QuotaExhausted } from "./errors.js";
+
+const usageSchema = z.object({
+  day: z.string().optional(),
+  models: z.record(z.string(), z.number()).optional(),
+});
 
 /** The free tier counts requests per day, resetting at midnight Pacific time. */
 export function quotaDay(now = new Date()): string {
@@ -15,15 +21,6 @@ export function defaultLimits(model: string): { perDay: number; minIntervalMs: n
     : { perDay: 10, minIntervalMs: 13_000 }; // free tier: 20 a day, 5 a minute
 }
 
-/** A mistyped cap must stop the program, not silently fall back to a larger one. */
-export function parseDailyCap(value: string | undefined, fallback: number): number {
-  if (value === undefined || value === "") return fallback;
-  if (!/^\d+$/.test(value)) {
-    throw new Error(`GEMINI_DAILY_BUDGET must be a whole number, got "${value}"`);
-  }
-  return Number(value);
-}
-
 /** Counts requests in a local file, so the cap holds across runs and parallel processes. */
 export class DailyBudget {
   constructor(
@@ -33,7 +30,6 @@ export class DailyBudget {
     private readonly today: () => string = quotaDay,
   ) {}
 
-  /** Records one request, or throws without recording when the cap is reached. */
   async take(): Promise<number> {
     return this.locked(async () => {
       const { day, models } = await this.read();
@@ -49,7 +45,6 @@ export class DailyBudget {
     });
   }
 
-  /** Fails now, not in the middle of an investigation, if the count cannot be written. */
   async verify(): Promise<void> {
     await this.locked(async () => {
       await this.write(await this.read());
@@ -104,9 +99,9 @@ export class DailyBudget {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
       return { day, models: {} };
     }
-    let used: { day?: string; models?: Record<string, number> };
+    let used: z.infer<typeof usageSchema>;
     try {
-      used = JSON.parse(text);
+      used = usageSchema.parse(JSON.parse(text));
     } catch (cause) {
       // Starting from zero here could overrun the quota, so a person has to decide.
       throw new Error(`${this.file} is damaged. Check today's usage, then delete it.`, { cause });
