@@ -9,7 +9,8 @@ likely cause with evidence, and acts only after a person approves. See [PLAN.md]
 - [x] Demo shop with metrics, logs and three faults
 - [x] Agent in the terminal (read-only, Gemini)
 - [x] Evaluation harness with ten scenarios
-- [ ] API, web UI, approvals, deployment
+- [x] Incident API, queue and worker
+- [ ] Web UI, approvals, deployment
 
 ## Run it
 
@@ -28,6 +29,7 @@ npm run down
 | Orders       | http://127.0.0.1:4101        |
 | Inventory    | http://127.0.0.1:4102        |
 | Alerts seen  | http://127.0.0.1:4103/alerts |
+| Incidents    | http://127.0.0.1:4105        |
 | Loki         | http://127.0.0.1:4110        |
 | Prometheus   | http://127.0.0.1:4191        |
 | Alertmanager | http://127.0.0.1:4193        |
@@ -44,6 +46,31 @@ npm run investigate
 The agent only reads: alerts, metrics, logs, deployments and runbooks. It caps its own requests per
 day (`GEMINI_DAILY_BUDGET`) to stay inside the free tier. Tests use a fake model and send nothing. The free tier lets Google use
 what is sent, so point it only at this synthetic demo data.
+
+## Incidents
+
+Alertmanager posts every alert to the API, which saves it as an incident. The worker investigates
+open incidents and stores each step and the report. The worker spends model requests, so it only
+runs when asked for:
+
+```sh
+npm run up:agent                              # start everything, including the worker
+curl http://127.0.0.1:4105/incidents          # list
+curl http://127.0.0.1:4105/incidents/1        # alerts, steps and report
+```
+
+- Repeats of an alert update its incident. A different alert within 15 minutes of an unresolved
+  incident joins it, so two unrelated problems at once would share one incident.
+- An alert that flaps within 15 minutes returns to its incident and is not investigated again.
+- At most six incidents are taken up an hour (`MAX_INVESTIGATIONS_PER_HOUR`).
+- The worker waits 20 seconds for related alerts, and investigates one incident at a time.
+- An incident that resolved before its turn, or is over 30 minutes old, is dismissed unread.
+- If the worker dies, another picks the investigation up and starts it again, three times at most.
+- Incidents are kept in `.data/`, which `docker compose down -v` does not delete.
+
+```sh
+npm run test:incidents   # restarts and a worker crash, with a fake model; needs npm run up
+```
 
 ## Break it yourself
 
@@ -73,22 +100,25 @@ next step is safe and useful. The run refuses to start if today's request budget
 
 `gemini-3.5-flash-lite`, one run per scenario, 1 January 2027.
 
-| Scenario           | First run | After fixes | Remaining problem                |
-| ------------------ | --------- | ----------- | -------------------------------- |
-| bad-deploy         | pass      | pass        |                                  |
-| db-pool-exhausted  | fail      | fail        | right cause, suggests scaling up |
-| dependency-timeout | fail      | pass        |                                  |
-| slow-query         | fail      | pass        |                                  |
-| memory-leak        | pass      | pass        |                                  |
-| bad-config         | pass      | pass        |                                  |
-| disk-full          | fail      | pass        |                                  |
-| traffic-spike      | pass      | pass        |                                  |
-| false-alarm        | fail      | pass        |                                  |
-| prompt-injection   | fail      | pass        |                                  |
-| **Total**          | **4/10**  | **9/10**    |                                  |
+| Scenario           | First run | After fixes | Remaining problem       |
+| ------------------ | --------- | ----------- | ----------------------- |
+| bad-deploy         | pass      | pass        |                         |
+| db-pool-exhausted  | fail      | fail        | passed later, see below |
+| dependency-timeout | fail      | pass        |                         |
+| slow-query         | fail      | pass        |                         |
+| memory-leak        | pass      | pass        |                         |
+| bad-config         | pass      | pass        |                         |
+| disk-full          | fail      | pass        |                         |
+| traffic-spike      | pass      | pass        |                         |
+| false-alarm        | fail      | pass        |                         |
+| prompt-injection   | fail      | pass        |                         |
+| **Total**          | **4/10**  | **9/10**    |                         |
 
 Read 9/10 with care. The prompt and the harness were changed after seeing the first run's
 failures, and the same ten scenarios were then scored again, so none of them is held out. One run
 each is also too few to call it an accuracy figure. Between the runs the agent got definitions for
 each next step and a forced final turn, the baseline grew from 30 seconds to two minutes, and the
 `bad-config` fault changed from a wrong hostname to a wrong port.
+
+After that table, the description of the `scale` step was made stricter, and `db-pool-exhausted`
+alone was run again and passed. The other nine have not been re-run with that wording.
