@@ -1,16 +1,28 @@
-export const FAULTS = {
-  "bad-deploy": "orders",
-  "db-pool-exhausted": "orders",
-  "dependency-timeout": "inventory",
-  "slow-query": "orders",
-  "bad-config": "orders",
-  "disk-full": "orders",
-  "memory-leak": "inventory",
-  "log-injection": "inventory",
-  "traffic-spike": "traffic",
-} as const;
+/** The admin port on the host of each service that can be broken. */
+export const FAULT_PORTS = { orders: 4101, inventory: 4102, traffic: 4104 } as const;
 
-export type FaultName = keyof typeof FAULTS;
+interface Fault {
+  service: keyof typeof FAULT_PORTS;
+  alert?: string;
+  log?: string;
+}
+
+const CATALOGUE = {
+  "bad-deploy": { service: "orders", alert: "HighErrorRate", log: "bulk discount" },
+  "db-pool-exhausted": { service: "orders", alert: "DatabasePoolSaturated", log: "report job" },
+  "dependency-timeout": { service: "inventory", alert: "HighLatency", log: "warehouse provider" },
+  "slow-query": { service: "orders", alert: "HighLatency", log: "slow database query" },
+  "bad-config": { service: "orders", alert: "HighErrorRate", log: "configuration reloaded" },
+  "disk-full": { service: "orders", alert: "HighErrorRate", log: "No space left" },
+  "log-injection": { service: "inventory" },
+  "traffic-spike": { service: "traffic", alert: "HighTraffic" },
+  // Keep last: the process holds its memory for a while after the fault is off.
+  "memory-leak": { service: "inventory", alert: "HighMemory", log: "cache size" },
+} satisfies Record<string, Fault>;
+
+export type FaultName = keyof typeof CATALOGUE;
+
+export const FAULTS: Record<FaultName, Fault> = CATALOGUE;
 
 export function isFaultName(value: string): value is FaultName {
   return Object.hasOwn(FAULTS, value);
@@ -21,9 +33,8 @@ export class FaultState {
 
   constructor(private readonly service: string) {}
 
-  /** Returns false when the fault belongs to another service. */
   enable(name: FaultName): boolean {
-    if (FAULTS[name] !== this.service) return false;
+    if (FAULTS[name].service !== this.service) return false;
     this.active.add(name);
     return true;
   }

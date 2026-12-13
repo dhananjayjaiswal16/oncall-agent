@@ -15,5 +15,11 @@
   },
   "devDependencies": {
     "@types/pg": "^8.0.0"
+  },
+  "exports": {
+    "./faults": {
+      "types": "./dist/faults.d.ts",
+      "default": "./dist/faults.js"
+    }
   }
 }

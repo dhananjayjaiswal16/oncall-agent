@@ -1,6 +1,5 @@
 import { setTimeout as sleep } from "node:timers/promises";
 
-/** Steady fake checkouts, so that faults show up in metrics and logs. */
 export async function runTraffic(gatewayUrl: string, everyMs: () => number): Promise<never> {
   for (let i = 0; ; i++) {
     void fetch(`${gatewayUrl}/checkout`, {

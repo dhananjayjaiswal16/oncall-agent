@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { Gauge } from "@prometheus-io/client";
-import { WRONG_INVENTORY_URL, type Service } from "./base.js";
+import type { Service } from "./base.js";
 
-/** The parts of a Postgres pool that the service uses. */
+/** Where a bad configuration change points orders. Nothing listens on that port. */
+const WRONG_INVENTORY_URL = "http://inventory:8081";
+
 export interface Db {
   query(text: string, values?: unknown[]): Promise<unknown>;
   connect(): Promise<{ query(text: string): Promise<unknown>; release(): void }>;
@@ -20,9 +22,22 @@ export interface OrderDeps {
 }
 
 export function addOrderRoutes(
-  { app, faults, registry }: Service,
+  { app, faults, registry, version, whenEnabled }: Service,
   { db, inventoryUrl, poolSize, timeoutMs = 1500, slowQuerySeconds = 1.5 }: OrderDeps,
 ): void {
+  whenEnabled("bad-config", () => {
+    app.log.info(
+      { event: "config_change", key: "INVENTORY_URL", value: WRONG_INVENTORY_URL },
+      "configuration reloaded",
+    );
+  });
+  whenEnabled("bad-deploy", () => {
+    app.log.info(
+      { event: "deployment", release: "1.1.0", previous: version, change: "new bulk discount" },
+      "release deployed",
+    );
+  });
+
   new Gauge({
     name: "db_pool_in_use_ratio",
     help: "Share of database connections in use",
@@ -73,9 +88,13 @@ export function addOrderRoutes(
         });
         if (!stock.ok) throw new Error(`inventory returned ${stock.status}`);
       } catch (error) {
-        const reason = (error as Error).cause;
+        const { cause } = error as Error;
         request.log.error(
-          { err: String(error), ...(reason ? { reason: String(reason) } : {}), timeoutMs },
+          {
+            err: String(error),
+            ...(cause instanceof Error ? { reason: cause.toString() } : {}),
+            timeoutMs,
+          },
           "inventory request failed",
         );
         return reply.code(502).send({ error: "inventory unavailable" });
@@ -115,12 +134,16 @@ export function addOrderRoutes(
   );
 }
 
-/** Holds almost every pooled connection while the fault is on, like a connection leak. */
-export function startPoolLeak({ app, faults }: Service, db: Db, poolSize: number, everyMs = 1000) {
+export function startPoolLeak(
+  { app, faults }: Service,
+  db: Db,
+  poolSize: number,
+  everyMs = 1000,
+): void {
   const held: { release(): void }[] = [];
   let busy = false;
 
-  const timer = setInterval(async () => {
+  const holdOrRelease = async () => {
     if (busy) return;
     busy = true;
     try {
@@ -137,11 +160,6 @@ export function startPoolLeak({ app, faults }: Service, db: Db, poolSize: number
     } finally {
       busy = false;
     }
-  }, everyMs);
-  timer.unref();
-
-  return () => {
-    clearInterval(timer);
-    while (held.length) held.pop()?.release();
   };
+  setInterval(() => void holdOrRelease(), everyMs).unref();
 }
