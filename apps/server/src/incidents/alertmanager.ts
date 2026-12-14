@@ -1,4 +1,4 @@
-import { storable } from "./storable.js";
+import { storable } from "../database/storable.js";
 
 export interface IncomingAlert {
   fingerprint: string;
@@ -37,7 +37,6 @@ function time(value: unknown, field: string): string {
   return parsed.toISOString();
 }
 
-/** Reads an Alertmanager webhook body. */
 export function parseWebhook(body: unknown): IncomingAlert[] {
   const alerts = (body as { alerts?: unknown } | undefined)?.alerts;
   if (!Array.isArray(alerts) || alerts.length === 0 || alerts.length > MAX_ALERTS) {

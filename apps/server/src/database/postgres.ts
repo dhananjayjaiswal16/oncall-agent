@@ -4,7 +4,6 @@ export interface Queryable {
   query<Row = Record<string, unknown>>(text: string, values?: unknown[]): Promise<{ rows: Row[] }>;
 }
 
-/** The part of Postgres the store needs, so that tests can run it in memory. */
 export interface Db extends Queryable {
   transaction<T>(work: (tx: Queryable) => Promise<T>): Promise<T>;
 }

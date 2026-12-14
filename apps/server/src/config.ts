@@ -1,0 +1,22 @@
+import { requiredVar, wholeNumber, type Env } from "@oncall/agent/env";
+
+export function loadServerConfig(env: Env) {
+  return {
+    databaseUrl: requiredVar(env, "DATABASE_URL"),
+    redisUrl: requiredVar(env, "REDIS_URL"),
+    settleMs: wholeNumber(env, "INVESTIGATE_DELAY_MS", 20_000),
+  };
+}
+
+export function loadApiConfig(env: Env) {
+  return { ...loadServerConfig(env), port: wholeNumber(env, "PORT", 8080) };
+}
+
+export function loadWorkerConfig(env: Env) {
+  const investigationsPerHour = wholeNumber(env, "MAX_INVESTIGATIONS_PER_HOUR", 6);
+  // The queue's limiter cannot express zero: it would still let the first job through.
+  if (investigationsPerHour === 0) {
+    throw new Error("MAX_INVESTIGATIONS_PER_HOUR must be at least 1; to stop, stop the worker");
+  }
+  return { ...loadServerConfig(env), investigationsPerHour };
+}

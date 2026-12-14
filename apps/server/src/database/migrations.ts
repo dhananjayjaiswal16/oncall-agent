@@ -1,0 +1,66 @@
+import type { Db } from "./postgres.js";
+import { serialised } from "./transaction.js";
+
+/** Applied in order and never edited once released: add a new one instead. */
+const MIGRATIONS: string[][] = [
+  [
+    `CREATE TABLE IF NOT EXISTS incident (
+       id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+       title text NOT NULL,
+       status text NOT NULL DEFAULT 'open',
+       opened_at timestamptz NOT NULL DEFAULT now(),
+       updated_at timestamptz NOT NULL DEFAULT now(),
+       resolved_at timestamptz,
+       attempts integer NOT NULL DEFAULT 0,
+       report jsonb,
+       failure text,
+       model_calls integer,
+       tokens integer
+     )`,
+    `CREATE TABLE IF NOT EXISTS alert (
+       incident_id integer NOT NULL REFERENCES incident ON DELETE CASCADE,
+       fingerprint text NOT NULL,
+       starts_at timestamptz NOT NULL,
+       ends_at timestamptz,
+       status text NOT NULL,
+       labels jsonb NOT NULL,
+       annotations jsonb NOT NULL,
+       PRIMARY KEY (fingerprint, starts_at)
+     )`,
+    `CREATE TABLE IF NOT EXISTS step (
+       incident_id integer NOT NULL REFERENCES incident ON DELETE CASCADE,
+       call text NOT NULL,
+       tool text NOT NULL,
+       args jsonb NOT NULL,
+       output text NOT NULL,
+       failed boolean NOT NULL,
+       created_at timestamptz NOT NULL DEFAULT now(),
+       PRIMARY KEY (incident_id, call)
+     )`,
+  ],
+  // Keep the steps of every attempt, in an order that a live view can resume from.
+  [
+    "ALTER TABLE step DROP CONSTRAINT step_pkey",
+    "ALTER TABLE step ADD COLUMN id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY",
+    "ALTER TABLE step ADD COLUMN attempt integer NOT NULL DEFAULT 1",
+    // Until now only the latest attempt's steps were kept.
+    `UPDATE step SET attempt = greatest(incident.attempts, 1)
+     FROM incident WHERE incident.id = step.incident_id`,
+    "ALTER TABLE step ADD UNIQUE (incident_id, attempt, call)",
+    "ALTER TABLE incident ADD COLUMN reopened_attempts integer NOT NULL DEFAULT 0",
+  ],
+];
+
+export async function migrate(db: Db, target = MIGRATIONS.length): Promise<void> {
+  // The API and the worker start together, so this takes the lock too.
+  await serialised(db, async (tx) => {
+    await tx.query("CREATE TABLE IF NOT EXISTS schema_version (version integer PRIMARY KEY)");
+    const { rows } = await tx.query<{ version: number }>(
+      "SELECT coalesce(max(version), 0) AS version FROM schema_version",
+    );
+    for (let version = rows[0]!.version; version < target; version++) {
+      for (const statement of MIGRATIONS[version]!) await tx.query(statement);
+      await tx.query("INSERT INTO schema_version (version) VALUES ($1)", [version + 1]);
+    }
+  });
+}
