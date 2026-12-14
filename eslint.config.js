@@ -4,7 +4,15 @@ import tseslint from "typescript-eslint";
 export default tseslint.config(
   { ignores: ["**/dist/**", "**/node_modules/**", ".data/**"] },
   js.configs.recommended,
-  ...tseslint.configs.recommended,
+  {
+    files: ["**/*.ts"],
+    extends: [tseslint.configs.recommendedTypeChecked],
+    languageOptions: {
+      parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
+    },
+    // Async without await is how a plain value meets an interface that promises one.
+    rules: { "@typescript-eslint/require-await": "off" },
+  },
   {
     files: ["scripts/**/*.mjs"],
     languageOptions: {

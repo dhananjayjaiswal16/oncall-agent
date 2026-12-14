@@ -7,7 +7,6 @@ node_modules/
 !.data/usage/
 .data/usage/*
 !.data/usage/.gitkeep
-.usage.json
 evals/results/
 dist/
 coverage/

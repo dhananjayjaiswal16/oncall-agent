@@ -2,6 +2,7 @@ FROM node:24-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json tsconfig.base.json ./
 COPY apps/demo-shop/package.json apps/demo-shop/
+COPY apps/eval/package.json apps/eval/
 COPY apps/agent/package.json apps/agent/
 COPY apps/server/package.json apps/server/
 RUN npm ci

@@ -15,13 +15,13 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run",
-    "check": "npm run format:check && npm run lint && npm run build && npm run typecheck && npm test",
+    "check": "npm run format:check && npm run build && npm run lint && npm run typecheck && npm test",
     "up": "docker compose up -d --build --wait",
     "down": "docker compose --profile agent down",
-    "smoke": "node scripts/smoke.mjs",
-    "investigate": "npm run build -w @oncall/agent && node --env-file=.env apps/agent/dist/main.js",
-    "eval": "npm run build -w @oncall/agent && node --env-file=.env apps/agent/dist/eval/run.js",
-    "pretest": "npm run build -w @oncall/agent",
+    "smoke": "npm run build && node scripts/smoke.mjs",
+    "investigate": "npm run build -w @oncall/agent && node --env-file=.env apps/agent/dist/cli.js",
+    "eval": "npm run build && node --env-file=.env apps/eval/dist/run.js",
+    "pretest": "npm run build",
     "up:agent": "WORKER_USER=\"$(id -u):$(id -g)\" docker compose --profile agent up -d --build --wait",
     "test:incidents": "npm run build && node scripts/incidents.mjs"
   },
@@ -32,6 +32,7 @@
     "prettier": "^3.10.3",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.79.0",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "pg": "^8.23.1"
   }
 }

@@ -1,5 +1,4 @@
-// Checks that incidents survive restarts and a worker crash. Costs nothing: the model is a
-// local fake. Needs the stack from `npm run up` and a build from `npm run build`.
+// Restarts and a worker crash against the running stack, with a fake model, so it costs nothing.
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";

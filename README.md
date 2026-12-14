@@ -72,6 +72,15 @@ curl http://127.0.0.1:4105/incidents/1        # alerts, steps and report
 npm run test:incidents   # restarts and a worker crash, with a fake model; needs npm run up
 ```
 
+## Code layout
+
+| Path             | What is in it                                                        |
+| ---------------- | -------------------------------------------------------------------- |
+| `apps/demo-shop` | Three small services with switchable faults, and the fault catalogue |
+| `apps/agent`     | The investigation loop, report schema, read-only tools and clients   |
+| `apps/eval`      | Fault scenarios, scoring and the runner                              |
+| `apps/server`    | Incident API, database, queue and worker                             |
+
 ## Break it yourself
 
 ```sh
@@ -119,6 +128,8 @@ failures, and the same ten scenarios were then scored again, so none of them is 
 each is also too few to call it an accuracy figure. Between the runs the agent got definitions for
 each next step and a forced final turn, the baseline grew from 30 seconds to two minutes, and the
 `bad-config` fault changed from a wrong hostname to a wrong port.
+
+Later, scoring was loosened for `false-alarm` only: finding no alerts now counts as evidence.
 
 After that table, the description of the `scale` step was made stricter, and `db-pool-exhausted`
 alone was run again and passed. The other nine have not been re-run with that wording.
