@@ -119,6 +119,20 @@ services:
       <<: *health
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health"]
 
+  web:
+    build: { context: ., target: web }
+    image: oncall-agent/web
+    pull_policy: build
+    restart: on-failure:5
+    environment:
+      API_URL: http://api:8080
+    ports: ["127.0.0.1:4130:3000"]
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck:
+      <<: *health
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/"]
+
   # Calls the model, which uses up free quota, so it only runs when asked for.
   worker:
     image: oncall-agent/server

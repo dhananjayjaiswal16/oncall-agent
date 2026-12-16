@@ -1,0 +1,56 @@
+import type { IncidentView } from "@oncall/server/contract";
+import { describeStep, elapsed, readable } from "../lib/describe";
+
+type Step = IncidentView["steps"][number];
+
+function StepEntry({ step, since, cited }: { step: Step; since: string; cited: boolean }) {
+  const { title, code } = describeStep(step.tool, step.args);
+  return (
+    <li id={`step-${step.call}`} className={cited ? "cited" : undefined}>
+      <span className="elapsed">{elapsed(since, step.createdAt)}</span>
+      <div>
+        <p className="entry-title">{title}</p>
+        {code && <code>{code}</code>}
+        {step.failed && <p className="failed">This check did not work.</p>}
+        {cited && <p className="used">Used as evidence</p>}
+        <details>
+          <summary>What came back</summary>
+          <pre>{readable(step.output)}</pre>
+        </details>
+      </div>
+    </li>
+  );
+}
+
+/** What happened, in order, counted from the first alert. */
+export function Timeline({ incident }: { incident: IncidentView }) {
+  const { alerts, steps, report, status } = incident;
+  const since = alerts[0]?.startsAt ?? incident.openedAt;
+  const cited = new Set(report?.evidence.map((item) => item.call));
+
+  return (
+    <ol className="timeline">
+      {alerts.map((alert) => (
+        <li key={`${alert.fingerprint} ${alert.startsAt}`} className="alert-entry">
+          <span className="elapsed">{elapsed(since, alert.startsAt)}</span>
+          <div>
+            <p className="entry-title">
+              {alert.labels.alertname} fired on {alert.labels.service}
+              {alert.status === "resolved" && ", since resolved"}
+            </p>
+            <p>{alert.annotations.summary}</p>
+          </div>
+        </li>
+      ))}
+      {steps.map((step) => (
+        <StepEntry key={step.call} step={step} since={since} cited={cited.has(step.call)} />
+      ))}
+      {status === "investigating" && (
+        <li className="working">
+          <span className="elapsed" />
+          <p>Deciding what to check next</p>
+        </li>
+      )}
+    </ol>
+  );
+}

@@ -6,3 +6,5 @@ CLAUDE.md
 PLAN.md
 evals/results
 .data
+.next
+next-env.d.ts

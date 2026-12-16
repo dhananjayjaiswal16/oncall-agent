@@ -23,16 +23,18 @@
     "eval": "npm run build && node --env-file=.env apps/eval/dist/run.js",
     "pretest": "npm run build",
     "up:agent": "WORKER_USER=\"$(id -u):$(id -g)\" docker compose --profile agent up -d --build --wait",
-    "test:incidents": "npm run build && node scripts/incidents.mjs"
+    "test:incidents": "npm run build && node scripts/incidents.mjs",
+    "web:dev": "npm run dev -w @oncall/web"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.0",
     "@types/node": "^24.0.0",
     "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "pg": "^8.23.1",
     "prettier": "^3.10.3",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.79.0",
-    "vitest": "^5.1.2",
-    "pg": "^8.23.1"
+    "vitest": "^5.1.2"
   }
 }
