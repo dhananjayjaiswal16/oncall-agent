@@ -1,0 +1,15 @@
+/** What the API sends, for its clients. Types only: nothing here exists at run time. */
+import type { Incident, IncidentDetail } from "./incidents/incident.js";
+
+type Wire<T> = T extends Date
+  ? string
+  : T extends (infer Item)[]
+    ? Wire<Item>[]
+    : T extends object
+      ? { [Key in keyof T]: Wire<T[Key]> }
+      : T;
+
+export type IncidentSummary = Wire<Incident>;
+export type IncidentView = Wire<IncidentDetail>;
+export type Status = IncidentSummary["status"];
+export type { Report } from "@oncall/agent/report";

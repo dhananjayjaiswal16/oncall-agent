@@ -8,7 +8,9 @@ import {
   NotFoundException,
   Param,
   Post,
+  Sse,
 } from "@nestjs/common";
+import { eventStream } from "../live/event-stream.js";
 import { InvalidWebhook, parseWebhook } from "./alertmanager.js";
 import { IncidentsService } from "./incidents.service.js";
 
@@ -42,8 +44,23 @@ export class IncidentsController {
     return this.incidents.list();
   }
 
+  @Sse("incidents/events")
+  watchList() {
+    return eventStream(this.incidents.watchList());
+  }
+
   @Get("incidents/:id")
-  async one(@Param("id") id: string) {
+  one(@Param("id") id: string) {
+    return this.find(id);
+  }
+
+  @Sse("incidents/:id/events")
+  async watch(@Param("id") id: string) {
+    const incident = await this.find(id);
+    return eventStream(this.incidents.watch(incident.id));
+  }
+
+  private async find(id: string) {
     const incident = /^\d{1,9}$/.test(id) ? await this.incidents.get(Number(id)) : null;
     if (!incident) throw new NotFoundException("no such incident");
     return incident;
