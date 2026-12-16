@@ -49,6 +49,23 @@ const MIGRATIONS: string[][] = [
     "ALTER TABLE step ADD UNIQUE (incident_id, attempt, call)",
     "ALTER TABLE incident ADD COLUMN reopened_attempts integer NOT NULL DEFAULT 0",
   ],
+  // Announce every change, whoever makes it, so that a live view never has to poll.
+  [
+    `CREATE FUNCTION announce_incident() RETURNS trigger LANGUAGE plpgsql AS $$
+     BEGIN
+       PERFORM pg_notify('incident_changed', to_jsonb(NEW)->>TG_ARGV[0]);
+       RETURN NULL;
+     END $$`,
+    ...[
+      ["incident", "id"],
+      ["alert", "incident_id"],
+      ["step", "incident_id"],
+    ].map(
+      ([table, column]) =>
+        `CREATE TRIGGER announce AFTER INSERT OR UPDATE ON ${table}
+         FOR EACH ROW EXECUTE FUNCTION announce_incident('${column}')`,
+    ),
+  ],
 ];
 
 export async function migrate(db: Db, target = MIGRATIONS.length): Promise<void> {
