@@ -80,6 +80,23 @@ const stop = async (child, signal = "SIGTERM") => {
   await gone;
 };
 
+async function follow(path, onSnapshot) {
+  const response = await fetch(`${API}${path}`);
+  let buffer = "";
+  try {
+    for await (const chunk of response.body.pipeThrough(new TextDecoderStream())) {
+      buffer += chunk;
+      for (let end; (end = buffer.indexOf("\n\n")) >= 0; buffer = buffer.slice(end + 2)) {
+        const message = buffer.slice(0, end);
+        const data = /^data: (.*)$/m.exec(message)?.[1];
+        if (message.includes("event: snapshot")) onSnapshot(JSON.parse(data));
+      }
+    }
+  } catch {
+    // The API is stopped at the end of the test.
+  }
+}
+
 const get = async (path) => (await fetch(`${API}${path}`)).json();
 const startsAt = new Date().toISOString();
 const send = (status) =>
@@ -135,6 +152,14 @@ try {
     PROMETHEUS_URL: "http://127.0.0.1:4191",
     LOKI_URL: "http://127.0.0.1:4110",
   };
+  // Follows the incident the whole way through, as a browser would.
+  const seen = [];
+  void follow("/incidents/1/events", (incident) =>
+    seen.push(`${incident.status} ${incident.steps.length}`),
+  );
+
+  await waitFor("the live view", async () => seen.includes("open 0"));
+
   const doomed = start("worker", workerEnv);
   await waitFor("the first step", async () => (await get("/incidents/1")).steps.length === 1);
   await waitFor("the hanging request", async () => model.requests === 2);
@@ -157,9 +182,15 @@ try {
   assert.equal(done.report.action, "rollback");
   console.log("PASS another worker finishes an investigation after a crash");
 
+  // Changes that arrive together are sent as one, so wait before making the next.
+  await waitFor("the live view to show the report", async () => seen.includes("reported 1"));
   await send("resolved");
   assert.equal((await get("/incidents/1")).status, "resolved");
   console.log("PASS the incident closes when its alert resolves");
+
+  await waitFor("the live view to catch up", async () => seen.at(-1) === "resolved 1");
+  assert.ok(seen.includes("investigating 1"), `the live view skipped a step: ${seen.join(", ")}`);
+  console.log("PASS the live view followed the investigation");
 } catch (error) {
   console.error(output.slice(-3000));
   throw error;

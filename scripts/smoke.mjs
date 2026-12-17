@@ -48,6 +48,29 @@ async function checkFault(fault, { service, alert, log }) {
   }
 }
 
+async function checkWeb({ id, title }) {
+  const web = "http://127.0.0.1:4130";
+  const page = await (await fetch(`${web}/incidents/${id}`)).text();
+  if (!page.includes(title)) throw new Error("the web page does not show the incident");
+
+  const abort = new AbortController();
+  const live = await fetch(`${web}/api/incidents/${id}/events`, {
+    signal: AbortSignal.any([abort.signal, AbortSignal.timeout(10_000)]),
+  });
+  let received = "";
+  for await (const chunk of live.body.pipeThrough(new TextDecoderStream())) {
+    received += chunk;
+    if (received.includes("event: snapshot")) break;
+  }
+  abort.abort();
+
+  const hidden = await fetch(`${web}/api/incidents/${id}`);
+  if (hidden.status !== 404) throw new Error("the web app passes on more than the live views");
+  const optimiser = await fetch(`${web}/_next/image?url=%2F&w=64&q=75`);
+  if (optimiser.status !== 404) throw new Error("the image optimiser is reachable");
+  console.log("PASS the web app shows the incident and streams it");
+}
+
 try {
   for (const [name, fault] of Object.entries(FAULTS)) {
     if (fault.alert) await checkFault(name, fault);
@@ -55,6 +78,7 @@ try {
   const recorded = await getJson("http://127.0.0.1:4105/incidents");
   if (!recorded.length) throw new Error("Alertmanager's alerts did not reach the incident API");
   console.log(`PASS the incident API recorded ${recorded.length} incident(s) from Alertmanager`);
+  await checkWeb(recorded[0]);
 } catch (error) {
   const firing = await alerts().catch(() => []);
   const seen = firing.map((a) => `${a.labels.alertname}/${a.labels.service}/${a.state}`).join(" ");
