@@ -10,7 +10,8 @@ likely cause with evidence, and acts only after a person approves. See [PLAN.md]
 - [x] Agent in the terminal (read-only, Gemini)
 - [x] Evaluation harness with ten scenarios
 - [x] Incident API, queue and worker
-- [ ] Web UI, approvals, deployment
+- [x] Web page that follows an investigation live
+- [ ] Approvals, deployment
 
 ## Run it
 
@@ -29,7 +30,8 @@ npm run down
 | Orders       | http://127.0.0.1:4101        |
 | Inventory    | http://127.0.0.1:4102        |
 | Alerts seen  | http://127.0.0.1:4103/alerts |
-| Incidents    | http://127.0.0.1:4105        |
+| Web page     | http://127.0.0.1:4130        |
+| Incident API | http://127.0.0.1:4105        |
 | Loki         | http://127.0.0.1:4110        |
 | Prometheus   | http://127.0.0.1:4191        |
 | Alertmanager | http://127.0.0.1:4193        |
@@ -68,6 +70,18 @@ curl http://127.0.0.1:4105/incidents/1        # alerts, steps and report
 - If the worker dies, another picks the investigation up and starts it again, three times at most.
 - Incidents are kept in `.data/`, which `docker compose down -v` does not delete.
 
+## Follow an investigation
+
+Open http://127.0.0.1:4130. It lists the incidents, and each one has a page showing the alert, every
+check the agent made and what came back, then the likely cause with the evidence for it. Evidence
+links to the check it came from. The page updates itself while the agent works.
+
+Database triggers announce each change, and the API sends a complete snapshot over server-sent
+events, so a browser that reconnects has nothing to catch up on. The browser talks only to the web
+app, which passes on those two streams and nothing else.
+
+For work on the page, `npm run web:dev` runs it with live reload, reading from the API on port 4105.
+
 ```sh
 npm run test:incidents   # restarts and a worker crash, with a fake model; needs npm run up
 ```
@@ -80,6 +94,7 @@ npm run test:incidents   # restarts and a worker crash, with a fake model; needs
 | `apps/agent`     | The investigation loop, report schema, read-only tools and clients   |
 | `apps/eval`      | Fault scenarios, scoring and the runner                              |
 | `apps/server`    | Incident API, database, queue and worker                             |
+| `apps/web`       | Next.js page with the incidents and their live timeline              |
 
 ## Break it yourself
 
