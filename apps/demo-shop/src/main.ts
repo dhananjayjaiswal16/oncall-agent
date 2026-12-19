@@ -36,6 +36,7 @@ const service = createService({
   service: name,
   version: process.env.VERSION,
   logFile: process.env.LOG_FILE,
+  actionToken: process.env.ACTION_TOKEN,
 });
 await start(service);
 await service.app.listen({ host: "0.0.0.0", port: Number(process.env.PORT ?? 8080) });

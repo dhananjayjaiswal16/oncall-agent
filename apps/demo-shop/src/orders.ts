@@ -22,7 +22,7 @@ export interface OrderDeps {
 }
 
 export function addOrderRoutes(
-  { app, faults, registry, version, whenEnabled }: Service,
+  { app, faults, registry, version, whenEnabled, whenCured }: Service,
   { db, inventoryUrl, poolSize, timeoutMs = 1500, slowQuerySeconds = 1.5 }: OrderDeps,
 ): void {
   whenEnabled("bad-config", () => {
@@ -35,6 +35,19 @@ export function addOrderRoutes(
     app.log.info(
       { event: "deployment", release: "1.1.0", previous: version, change: "new bulk discount" },
       "release deployed",
+    );
+  });
+
+  whenCured("bad-config", () => {
+    app.log.info(
+      { event: "config_change", key: "INVENTORY_URL", value: inventoryUrl, change: "reverted" },
+      "configuration reverted",
+    );
+  });
+  whenCured("bad-deploy", () => {
+    app.log.info(
+      { event: "deployment", release: version, previous: "1.1.0", change: "rollback" },
+      "release rolled back",
     );
   });
 
