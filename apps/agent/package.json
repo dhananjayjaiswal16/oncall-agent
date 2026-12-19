@@ -40,6 +40,10 @@
       "types": "./dist/report.d.ts",
       "default": "./dist/report.js"
     },
+    "./services": {
+      "types": "./dist/services.d.ts",
+      "default": "./dist/services.js"
+    },
     "./tools": {
       "types": "./dist/tools/index.d.ts",
       "default": "./dist/tools/index.js"

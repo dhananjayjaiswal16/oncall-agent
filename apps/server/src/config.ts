@@ -9,7 +9,25 @@ export function loadServerConfig(env: Env) {
 }
 
 export function loadApiConfig(env: Env) {
-  return { ...loadServerConfig(env), port: wholeNumber(env, "PORT", 8080) };
+  return {
+    ...loadServerConfig(env),
+    port: wholeNumber(env, "PORT", 8080),
+    // Empty means approvals are switched off.
+    operatorPassword: env.OPERATOR_PASSWORD || undefined,
+  };
+}
+
+export function loadRunnerConfig(env: Env) {
+  return {
+    databaseUrl: requiredVar(env, "DATABASE_URL"),
+    redisUrl: requiredVar(env, "REDIS_URL"),
+    actionToken: requiredVar(env, "ACTION_TOKEN"),
+    shopUrls: {
+      gateway: requiredVar(env, "GATEWAY_URL"),
+      orders: requiredVar(env, "ORDERS_URL"),
+      inventory: requiredVar(env, "INVENTORY_URL"),
+    },
+  };
 }
 
 export function loadWorkerConfig(env: Env) {

@@ -1,4 +1,3 @@
-import "reflect-metadata";
 import { Module, type DynamicModule } from "@nestjs/common";
 import type { Db } from "../database/postgres.js";
 import type { InvestigationQueue } from "../investigations/queue.js";
@@ -7,6 +6,7 @@ import { AlertIntake } from "./alert-intake.js";
 import { IncidentQueries } from "./incident-queries.js";
 import { IncidentsController } from "./incidents.controller.js";
 import { IncidentsService } from "./incidents.service.js";
+import { Ratings } from "./ratings.js";
 
 export interface IncidentsDependencies {
   db: Db;
@@ -21,6 +21,7 @@ export class IncidentsModule {
     const service = new IncidentsService(
       new AlertIntake(db),
       new IncidentQueries(db),
+      new Ratings(db),
       queue,
       feed,
       onError,

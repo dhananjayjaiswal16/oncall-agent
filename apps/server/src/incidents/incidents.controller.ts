@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Body,
+  ConflictException,
   Controller,
   Get,
   HttpCode,
@@ -9,9 +10,12 @@ import {
   Param,
   Post,
   Sse,
+  UseGuards,
 } from "@nestjs/common";
+import { OperatorGuard } from "../auth/operator.guard.js";
 import { eventStream } from "../live/event-stream.js";
 import { InvalidWebhook, parseWebhook } from "./alertmanager.js";
+import { incidentId } from "./incident-id.js";
 import { IncidentsService } from "./incidents.service.js";
 
 function readAlerts(body: unknown) {
@@ -60,8 +64,23 @@ export class IncidentsController {
     return eventStream(this.incidents.watch(incident.id));
   }
 
+  @Post("incidents/:id/rating")
+  @HttpCode(204)
+  @UseGuards(OperatorGuard)
+  async rate(@Param("id") id: string, @Body() body: unknown) {
+    const { attempt, rating } = (body ?? {}) as Record<string, unknown>;
+    if (!Number.isSafeInteger(attempt) || (rating !== "correct" && rating !== "wrong")) {
+      throw new BadRequestException("rate an attempt as correct or wrong");
+    }
+    const number = incidentId(id);
+    if (number === null || !(await this.incidents.rate(number, attempt as number, rating))) {
+      throw new ConflictException("there is no such report to rate");
+    }
+  }
+
   private async find(id: string) {
-    const incident = /^\d{1,9}$/.test(id) ? await this.incidents.get(Number(id)) : null;
+    const number = incidentId(id);
+    const incident = number === null ? null : await this.incidents.get(number);
     if (!incident) throw new NotFoundException("no such incident");
     return incident;
   }

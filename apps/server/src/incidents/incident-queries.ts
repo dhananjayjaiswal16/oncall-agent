@@ -1,3 +1,5 @@
+import { actionsOf } from "../actions/action-rows.js";
+import { proposalFor } from "../actions/action.js";
 import type { Db } from "../database/postgres.js";
 import {
   INCIDENT_COLUMNS,
@@ -39,6 +41,13 @@ export class IncidentQueries {
        FROM step WHERE incident_id = $1 AND attempt = $2 ORDER BY id`,
       [id, incident.attempts],
     );
-    return { ...incident, alerts: alerts.rows, steps: steps.rows };
+    const actions = await actionsOf(this.db, id);
+    return {
+      ...incident,
+      alerts: alerts.rows,
+      steps: steps.rows,
+      actions,
+      proposal: proposalFor(incident, actions),
+    };
   }
 }

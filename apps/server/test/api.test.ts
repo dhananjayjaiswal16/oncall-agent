@@ -1,8 +1,9 @@
 import { PGlite } from "@electric-sql/pglite";
 import { NestFactory } from "@nestjs/core";
 import { FastifyAdapter, type NestFastifyApplication } from "@nestjs/platform-fastify";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { IncidentsModule } from "../src/incidents/incidents.module.js";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { ApiModule } from "../src/api.module.js";
+import { Sessions } from "../src/auth/sessions.js";
 import { ChangeFeed } from "../src/live/change-feed.js";
 import { alert, resolved } from "./support/alerts.js";
 import { openEvents } from "./support/events.js";
@@ -11,7 +12,9 @@ import { listenTo, testDatabase } from "./support/database.js";
 const memory = new PGlite();
 const db = testDatabase(memory);
 const feed = new ChangeFeed(listenTo(memory), () => undefined);
+const PASSWORD = "a-long-test-password";
 const queued: number[] = [];
+const approved: number[] = [];
 let queueDown = false;
 let app: NestFastifyApplication;
 
@@ -23,7 +26,14 @@ beforeAll(async () => {
     },
   };
   app = await NestFactory.create<NestFastifyApplication>(
-    IncidentsModule.register({ db, queue, feed, onError: () => undefined }),
+    ApiModule.register({
+      db,
+      queue,
+      actionQueue: { enqueue: async (id: number) => void approved.push(id) },
+      feed,
+      sessions: new Sessions(PASSWORD),
+      onError: () => undefined,
+    }),
     new FastifyAdapter({ forceCloseConnections: true }),
     { logger: false },
   );
@@ -61,6 +71,74 @@ describe("the API", () => {
     expect((await post({ alerts: "no" })).statusCode).toBe(400);
     expect((await get("/incidents/99999999999")).statusCode).toBe(404);
     expect((await get("/incidents/1;drop")).statusCode).toBe(404);
+  });
+});
+
+describe("approving and rating", () => {
+  const report = { cause: "bad release", action: "rollback", service: "orders", evidence: [] };
+  const seen = { kind: "rollback", service: "orders", attempt: 1 };
+
+  async function reported() {
+    await post(body);
+    await db.query(
+      "UPDATE incident SET status = 'reported', attempts = 1, report = $1 WHERE id = 1",
+      [JSON.stringify(report)],
+    );
+  }
+  const send = (url: string, payload: object, token?: string) =>
+    app.inject({
+      method: "POST",
+      url,
+      payload,
+      headers: token ? { authorization: `Bearer ${token}` } : {},
+    });
+  const signIn = async () =>
+    (await send("/session", { password: PASSWORD })).json<{ token: string }>().token;
+
+  beforeEach(() => void approved.splice(0));
+
+  it("refuses to act or rate for anyone who is not signed in", async () => {
+    await reported();
+    for (const token of [undefined, "9999999999999.forged"]) {
+      expect((await send("/incidents/1/actions", seen, token)).statusCode).toBe(401);
+      const rating = { attempt: 1, rating: "correct" };
+      expect((await send("/incidents/1/rating", rating, token)).statusCode).toBe(401);
+    }
+    expect((await send("/session", { password: "guess" })).statusCode).toBe(401);
+    expect(approved).toEqual([]);
+    expect((await get("/incidents/1")).json()).toMatchObject({ actions: [], proposal: seen });
+  });
+
+  it("approves what the report proposes, once", async () => {
+    await reported();
+    const token = await signIn();
+    for (const other of [{ kind: "restart" }, { service: "inventory" }, { attempt: 2 }]) {
+      const refused = await send("/incidents/1/actions", { ...seen, ...other }, token);
+      expect(refused.statusCode).toBe(409);
+    }
+    expect((await send("/incidents/1/actions", seen, token)).statusCode).toBe(202);
+    expect((await send("/incidents/1/actions", seen, token)).statusCode).toBe(409);
+    expect(approved).toEqual([1]);
+    expect((await get("/incidents/1")).json()).toMatchObject({
+      proposal: null,
+      actions: [{ kind: "rollback", service: "orders", status: "approved" }],
+    });
+  });
+
+  it("refuses once the alert has cleared", async () => {
+    await reported();
+    await post({ alerts: [resolved("a")] });
+    expect((await send("/incidents/1/actions", seen, await signIn())).statusCode).toBe(409);
+  });
+
+  it("records a verdict on the report that was read", async () => {
+    await reported();
+    const token = await signIn();
+    const rate = (attempt: number) =>
+      send("/incidents/1/rating", { attempt, rating: "wrong" }, token);
+    expect((await rate(2)).statusCode).toBe(409);
+    expect((await rate(1)).statusCode).toBe(204);
+    expect((await get("/incidents/1")).json()).toMatchObject({ rating: "wrong" });
   });
 });
 

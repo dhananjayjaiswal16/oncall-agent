@@ -4,7 +4,9 @@ import { SharedStreams } from "../live/shared-streams.js";
 import { snapshots } from "../live/snapshots.js";
 import type { AlertIntake } from "./alert-intake.js";
 import type { IncomingAlert } from "./alertmanager.js";
+import type { Rating } from "./incident.js";
 import type { IncidentQueries } from "./incident-queries.js";
+import type { Ratings } from "./ratings.js";
 
 export class IncidentsService {
   private readonly watchers = new SharedStreams<unknown>();
@@ -12,6 +14,7 @@ export class IncidentsService {
   constructor(
     private readonly intake: AlertIntake,
     private readonly queries: IncidentQueries,
+    private readonly ratings: Ratings,
     private readonly queue: InvestigationQueue,
     private readonly feed: ChangeFeed,
     private readonly onError: (error: Error) => void,
@@ -30,6 +33,10 @@ export class IncidentsService {
 
   get(id: number) {
     return this.queries.get(id);
+  }
+
+  rate(id: number, attempt: number, rating: Rating) {
+    return this.ratings.rate(id, attempt, rating);
   }
 
   watchList() {

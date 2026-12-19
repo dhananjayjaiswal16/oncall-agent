@@ -66,6 +66,28 @@ const MIGRATIONS: string[][] = [
          FOR EACH ROW EXECUTE FUNCTION announce_incident('${column}')`,
     ),
   ],
+  // Actions an operator approved, and their verdict on a report.
+  [
+    "ALTER TABLE incident ADD COLUMN rating text CHECK (rating IN ('correct', 'wrong'))",
+    `CREATE TABLE action (
+       id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+       incident_id integer NOT NULL REFERENCES incident ON DELETE CASCADE,
+       attempt integer NOT NULL,
+       kind text NOT NULL,
+       service text NOT NULL,
+       status text NOT NULL DEFAULT 'approved',
+       approved_at timestamptz NOT NULL DEFAULT now(),
+       expires_at timestamptz NOT NULL,
+       started_at timestamptz,
+       finished_at timestamptz,
+       detail text
+     )`,
+    // One approval acts once: another is possible only after it came to nothing.
+    `CREATE UNIQUE INDEX one_action_per_report ON action (incident_id, attempt)
+     WHERE status IN ('approved', 'running', 'succeeded')`,
+    `CREATE TRIGGER announce AFTER INSERT OR UPDATE ON action
+     FOR EACH ROW EXECUTE FUNCTION announce_incident('incident_id')`,
+  ],
 ];
 
 export async function migrate(db: Db, target = MIGRATIONS.length): Promise<void> {
