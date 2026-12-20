@@ -5,21 +5,33 @@ export const apiUrl = () => process.env.API_URL ?? "http://127.0.0.1:4105";
 
 const ID = /^[1-9]\d{0,8}$/;
 
+/** The requests a browser may pass on to the API, by method. All else is unreachable from outside. */
+const FORWARDED = {
+  GET: ["events"],
+  POST: ["actions", "rating"],
+};
+
 /**
- * The only requests a browser may pass on to the API: the two live views. Everything else, the
- * alert webhook above all, stays unreachable from outside.
+ * The live views, and what a signed-in operator may do. The alert webhook above all stays out of
+ * reach.
  */
-export function eventsPath(segments: string[]): string | null {
-  if (segments.length === 1 && segments[0] === "events") return "/incidents/events";
+export function apiPath(method: keyof typeof FORWARDED, segments: string[]): string | null {
+  if (method === "GET" && segments.length === 1 && segments[0] === "events") {
+    return "/incidents/events";
+  }
   const [id, last] = segments;
-  if (segments.length === 2 && ID.test(id!) && last === "events") return `/incidents/${id}/events`;
-  return null;
+  if (segments.length !== 2 || !ID.test(id!) || !FORWARDED[method].includes(last!)) return null;
+  return `/incidents/${id}/${last}`;
 }
 
 /** null when the API cannot be reached: the live view will fill the page in when it can. */
-async function read<T>(path: string): Promise<{ status: number; body: T } | null> {
+async function read<T>(
+  path: string,
+  init?: RequestInit,
+): Promise<{ status: number; body: T } | null> {
   try {
     const response = await fetch(`${apiUrl()}${path}`, {
+      ...init,
       cache: "no-store",
       signal: AbortSignal.timeout(3000),
     });
@@ -38,4 +50,20 @@ export async function readIncident(id: string): Promise<IncidentView | "missing"
   if (!ID.test(id)) return "missing";
   const found = await read<IncidentView | null>(`/incidents/${id}`);
   return found?.status === 404 ? "missing" : (found?.body ?? null);
+}
+
+export interface Operator {
+  /** False when the server has no password set, and so nothing can be approved. */
+  enabled: boolean;
+  signedIn: boolean;
+  /** The API could not be asked, so neither of the above means anything yet. */
+  unknown?: boolean;
+}
+
+export const authorization = (token: string | undefined): Record<string, string> =>
+  token ? { Authorization: `Bearer ${token}` } : {};
+
+export async function readOperator(token: string | undefined): Promise<Operator> {
+  const found = await read<Operator | null>("/session", { headers: authorization(token) });
+  return found?.body ?? { enabled: false, signedIn: false, unknown: true };
 }

@@ -1,5 +1,5 @@
 import type { IncidentView } from "@oncall/server/contract";
-import { describeStep, elapsed, readable } from "../lib/describe";
+import { describeAction, describeStep, elapsed, readable } from "../lib/describe";
 
 type Step = IncidentView["steps"][number];
 
@@ -45,6 +45,26 @@ export function Timeline({ incident }: { incident: IncidentView }) {
       {steps.map((step) => (
         <StepEntry key={step.call} step={step} since={since} cited={cited.has(step.call)} />
       ))}
+      {incident.actions.map((action) => {
+        const { title, note } = describeAction(action);
+        return (
+          <li key={action.id} className={`action-${action.status}`}>
+            <span className="elapsed">{elapsed(since, action.approvedAt)}</span>
+            <div>
+              <p className="entry-title">{title}</p>
+              <p className={action.status === "failed" ? "failed" : "note"}>{note}</p>
+            </div>
+          </li>
+        );
+      })}
+      {incident.resolvedAt && (
+        <li className="cleared">
+          <span className="elapsed">{elapsed(since, incident.resolvedAt)}</span>
+          <div>
+            <p className="entry-title">The alerts cleared</p>
+          </div>
+        </li>
+      )}
       {status === "investigating" && (
         <li className="working">
           <span className="elapsed" />

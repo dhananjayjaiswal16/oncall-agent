@@ -12,11 +12,14 @@ export const summary = (extra: Partial<IncidentSummary> = {}): IncidentSummary =
   failure: null,
   modelCalls: null,
   tokens: null,
+  rating: null,
   ...extra,
 });
 
 export const view = (extra: Partial<IncidentView> = {}): IncidentView => ({
   ...summary(),
+  actions: [],
+  proposal: null,
   alerts: [
     {
       fingerprint: "a",

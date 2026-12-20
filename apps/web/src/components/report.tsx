@@ -1,5 +1,8 @@
 import type { IncidentView, Report } from "@oncall/server/contract";
+import type { Operator } from "../lib/api";
 import { ACTION_LABELS, CATEGORY_LABELS, CONFIDENCE_LABELS, describeStep } from "../lib/describe";
+import { RateReport } from "./rating";
+import { Remedy } from "./remedy";
 
 function Findings({ report, steps }: { report: Report; steps: IncidentView["steps"] }) {
   return (
@@ -22,7 +25,15 @@ function Findings({ report, steps }: { report: Report; steps: IncidentView["step
   );
 }
 
-function ReportPanel({ report, steps }: { report: Report; steps: IncidentView["steps"] }) {
+function ReportPanel({
+  report,
+  incident,
+  operator,
+}: {
+  report: Report;
+  incident: IncidentView;
+  operator: Operator;
+}) {
   return (
     <section className="panel" aria-labelledby="cause">
       <h2 id="cause">{report.cause}</h2>
@@ -42,9 +53,11 @@ function ReportPanel({ report, steps }: { report: Report; steps: IncidentView["s
       </dl>
       <h3>Suggested next step: {ACTION_LABELS[report.action].toLowerCase()}</h3>
       <p>{report.suggestedAction}</p>
-      <p className="note">The agent only reads. Nothing has been changed.</p>
+      <p className="note">The agent only reads. Changing anything takes your approval.</p>
+      <Remedy incident={incident} operator={operator} />
       <h3>Evidence</h3>
-      <Findings report={report} steps={steps} />
+      <Findings report={report} steps={incident.steps} />
+      <RateReport incident={incident} operator={operator} />
     </section>
   );
 }
@@ -65,9 +78,15 @@ function Progress({ status, steps, attempts, failure }: IncidentView) {
   );
 }
 
-export const Conclusion = ({ incident }: { incident: IncidentView }) =>
+export const Conclusion = ({
+  incident,
+  operator,
+}: {
+  incident: IncidentView;
+  operator: Operator;
+}) =>
   incident.report ? (
-    <ReportPanel report={incident.report} steps={incident.steps} />
+    <ReportPanel report={incident.report} incident={incident} operator={operator} />
   ) : (
     <Progress {...incident} />
   );

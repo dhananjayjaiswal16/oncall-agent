@@ -1,5 +1,11 @@
 /** Turns what the API stores into words for people. */
-import type { IncidentSummary, Report, Status } from "@oncall/server/contract";
+import type {
+  ActionRecord,
+  IncidentSummary,
+  Proposal,
+  Report,
+  Status,
+} from "@oncall/server/contract";
 
 export const STATUS_LABELS: Record<Status, string> = {
   open: "Waiting",
@@ -37,6 +43,39 @@ export const ACTION_LABELS: Record<Report["action"], string> = {
   investigate: "Investigate further",
   none: "Do nothing",
 };
+
+interface Wording {
+  act: string;
+  doing: string;
+  done: string;
+}
+
+export const REMEDY_WORDS: Record<Proposal["kind"], Wording> = {
+  rollback: { act: "Roll back", doing: "Rolling back", done: "Rolled back" },
+  revert_config: {
+    act: "Revert the configuration of",
+    doing: "Reverting the configuration of",
+    done: "Reverted the configuration of",
+  },
+  restart: { act: "Restart", doing: "Restarting", done: "Restarted" },
+};
+
+export function describeAction({ kind, service, status, detail }: ActionRecord) {
+  const words = REMEDY_WORDS[kind];
+  const act = words.act.toLowerCase();
+  switch (status) {
+    case "approved":
+      return { title: `Approved: ${act} ${service}`, note: "About to start." };
+    case "running":
+      return { title: `${words.doing} ${service}`, note: "" };
+    case "succeeded":
+      return { title: `${words.done} ${service}`, note: "Approved by the operator." };
+    case "failed":
+      return { title: `Could not ${act} ${service}`, note: detail ?? "" };
+    case "expired":
+      return { title: `Did not ${act} ${service}`, note: detail ?? "" };
+  }
+}
 
 const text = (value: unknown) => (typeof value === "string" ? value : "");
 

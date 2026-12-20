@@ -6,18 +6,22 @@ import "./globals.css";
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { SignOut } from "../components/sign-out";
+import { currentOperator } from "../lib/session-cookie";
 
 export const metadata: Metadata = {
   title: { default: "Incidents", template: "%s · On-call agent" },
   description: "An AI agent that investigates alerts and shows its evidence.",
 };
 
-export default function Layout({ children }: { children: ReactNode }) {
+export default async function Layout({ children }: { children: ReactNode }) {
+  const operator = await currentOperator();
   return (
     <html lang="en">
       <body>
         <nav>
           <Link href="/">On-call agent</Link>
+          {operator.signedIn ? <SignOut /> : operator.enabled && <Link href="/login">Sign in</Link>}
         </nav>
         <main>{children}</main>
       </body>
