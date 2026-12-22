@@ -26,6 +26,7 @@ export default tseslint.config(
         setInterval: "readonly",
         AbortController: "readonly",
         AbortSignal: "readonly",
+        URL: "readonly",
         TextDecoderStream: "readonly",
       },
     },

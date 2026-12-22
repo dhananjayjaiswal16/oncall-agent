@@ -1,35 +1,15 @@
 // Restarts and a worker crash against the running stack, with a fake model, so it costs nothing.
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import pg from "pg";
+import { processes, scratchDatabase, waitFor } from "./lib/harness.mjs";
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const compose = (...args) => execFileSync("docker", ["compose", ...args], { encoding: "utf8" });
 
-async function waitFor(what, check, ms = 60_000) {
-  for (const end = Date.now() + ms; Date.now() < end; await sleep(500)) {
-    const value = await check().catch(() => undefined);
-    if (value) return value;
-  }
-  throw new Error(`timed out waiting for ${what}`);
-}
-
-// A throwaway database and Redis index, so that real incidents are left alone.
-const name = `oncall_test_${process.pid}`;
-const DATABASE_URL = `postgres://oncall:oncall@127.0.0.1:4120/${name}`;
 const API = "http://127.0.0.1:4199";
-
-async function admin(sql) {
-  const client = new pg.Client({
-    connectionString: "postgres://oncall:oncall@127.0.0.1:4120/oncall",
-  });
-  await client.connect();
-  await client.query(sql).finally(() => client.end());
-}
 
 const model = { hang: true, requests: 0 };
 const fake = createServer((request, response) => {
@@ -57,28 +37,11 @@ const fake = createServer((request, response) => {
   });
 });
 
-const children = new Set();
-let output = "";
-function start(file, env) {
-  const child = spawn("node", [`apps/server/dist/${file}.js`], {
-    env: {
-      PATH: process.env.PATH,
-      DATABASE_URL,
-      REDIS_URL: "redis://127.0.0.1:4121/1",
-      INVESTIGATE_DELAY_MS: "0",
-      ...env,
-    },
-  });
-  for (const stream of [child.stdout, child.stderr]) stream.on("data", (d) => (output += d));
-  children.add(child);
-  return child;
-}
-const stop = async (child, signal = "SIGTERM") => {
-  if (child.exitCode !== null || child.signalCode !== null) return;
-  const gone = new Promise((resolve) => child.once("exit", resolve));
-  child.kill(signal);
-  await gone;
-};
+const run = processes({ REDIS_URL: "redis://127.0.0.1:4121/1", INVESTIGATE_DELAY_MS: "0" });
+const { stop } = run;
+let database;
+const start = (file, env) =>
+  run.start([`apps/server/dist/${file}.js`], { DATABASE_URL: database.url, ...env });
 
 async function follow(path, onSnapshot) {
   const response = await fetch(`${API}${path}`);
@@ -123,7 +86,7 @@ if (compose("--profile", "agent", "ps", "--status", "running", "--services").inc
 
 const scratch = await mkdtemp(join(tmpdir(), "oncall-"));
 try {
-  await admin(`CREATE DATABASE ${name}`);
+  database = await scratchDatabase();
   await new Promise((resolve) => fake.listen(0, "127.0.0.1", resolve));
 
   const apiEnv = { PORT: "4199" };
@@ -192,14 +155,12 @@ try {
   assert.ok(seen.includes("investigating 1"), `the live view skipped a step: ${seen.join(", ")}`);
   console.log("PASS the live view followed the investigation");
 } catch (error) {
-  console.error(output.slice(-3000));
+  console.error(run.tail());
   throw error;
 } finally {
-  for (const child of children) await stop(child, "SIGKILL");
+  await run.stopAll();
   fake.closeAllConnections();
   fake.close();
   await rm(scratch, { recursive: true, force: true });
-  await admin(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`).catch((e) =>
-    console.error(e.message),
-  );
+  await database?.drop();
 }
