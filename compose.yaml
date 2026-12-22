@@ -5,8 +5,16 @@ name: oncall-agent
 x-shop: &shop
   image: oncall-agent/demo-shop
   pull_policy: never
+  # An operator's restart exits the process, and this is what brings it back. No retry limit:
+  # Docker never resets the count, so a limit would end in a service that stays down.
+  restart: on-failure
   volumes:
     - shop-logs:/var/log/shop
+
+# What a service asks for before it does anything an operator approved. Local only: a deployment
+# must set its own.
+x-action-token: &action-token
+  ACTION_TOKEN: ${ACTION_TOKEN:-local-demo-action-token}
 
 x-health: &health
   interval: 3s
@@ -29,6 +37,7 @@ services:
     build: { context: ., target: shop }
     pull_policy: build
     environment:
+      <<: *action-token
       SERVICE: inventory
       LOG_FILE: /var/log/shop/inventory.log
     mem_limit: 512m
@@ -40,6 +49,7 @@ services:
   orders:
     <<: *shop
     environment:
+      <<: *action-token
       SERVICE: orders
       LOG_FILE: /var/log/shop/orders.log
       DATABASE_URL: postgres://shop:shop@postgres:5432/shop
@@ -55,6 +65,7 @@ services:
   gateway:
     <<: *shop
     environment:
+      <<: *action-token
       SERVICE: gateway
       LOG_FILE: /var/log/shop/gateway.log
       ORDERS_URL: http://orders:8080
@@ -83,7 +94,7 @@ services:
   # Incidents live here. It is a folder on disk, so `docker compose down -v` does not erase them.
   store:
     image: postgres:17-alpine
-    restart: on-failure:5
+    restart: on-failure
     environment:
       POSTGRES_USER: oncall
       POSTGRES_PASSWORD: oncall # local only, bound to localhost
@@ -97,7 +108,7 @@ services:
 
   queue:
     image: redis:8-alpine
-    restart: on-failure:5
+    restart: on-failure
     ports: ["127.0.0.1:4121:6379"]
     healthcheck:
       <<: *health
@@ -107,10 +118,13 @@ services:
     build: { context: ., target: server }
     image: oncall-agent/server
     pull_policy: build
-    restart: on-failure:5
-    environment: &server-env
-      DATABASE_URL: postgres://oncall:oncall@store:5432/oncall
-      REDIS_URL: redis://queue:6379
+    restart: on-failure
+    environment:
+      <<: &server-env
+        DATABASE_URL: postgres://oncall:oncall@store:5432/oncall
+        REDIS_URL: redis://queue:6379
+      # Empty means nothing can be approved.
+      OPERATOR_PASSWORD: ${OPERATOR_PASSWORD:-}
     ports: ["127.0.0.1:4105:8080"]
     depends_on:
       store: { condition: service_healthy }
@@ -123,7 +137,7 @@ services:
     build: { context: ., target: web }
     image: oncall-agent/web
     pull_policy: build
-    restart: on-failure:5
+    restart: on-failure
     environment:
       API_URL: http://api:8080
     ports: ["127.0.0.1:4130:3000"]
@@ -132,6 +146,23 @@ services:
     healthcheck:
       <<: *health
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/"]
+
+  # Carries out approved actions. The only part that can change the shop.
+  runner:
+    image: oncall-agent/server
+    pull_policy: never
+    command: ["node", "apps/server/dist/runner.js"]
+    # Long enough to finish an action in hand, including waiting for a restart.
+    stop_grace_period: 90s
+    restart: on-failure
+    environment:
+      <<: [*server-env, *action-token]
+      GATEWAY_URL: http://gateway:8080
+      ORDERS_URL: http://orders:8080
+      INVENTORY_URL: http://inventory:8080
+    depends_on:
+      api: { condition: service_healthy }
+      gateway: { condition: service_healthy }
 
   # Calls the model, which uses up free quota, so it only runs when asked for.
   worker:
