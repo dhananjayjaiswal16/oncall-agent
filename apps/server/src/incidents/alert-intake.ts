@@ -4,7 +4,7 @@ import type { IncomingAlert } from "./alertmanager.js";
 import type { Status } from "./incident.js";
 
 /** How long an incident keeps collecting alerts, and how long a flapping alert returns to it. */
-const JOIN_MINUTES = 15;
+export const JOIN_MINUTES = 15;
 
 interface Placement {
   id: number;

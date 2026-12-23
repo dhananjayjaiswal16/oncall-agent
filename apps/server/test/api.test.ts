@@ -74,6 +74,14 @@ describe("the API", () => {
   });
 });
 
+describe("the demo controls", () => {
+  it("are absent unless switched on", async () => {
+    expect((await get("/demo")).json()).toEqual({ enabled: false });
+    const started = await app.inject({ method: "POST", url: "/demo/faults/bad-deploy" });
+    expect(started.statusCode).toBe(404);
+  });
+});
+
 describe("approving and rating", () => {
   const report = { cause: "bad release", action: "rollback", service: "orders", evidence: [] };
   const seen = { kind: "rollback", service: "orders", attempt: 1 };

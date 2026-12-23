@@ -1,4 +1,4 @@
-import type { Db } from "./postgres.js";
+import type { Db, Queryable } from "./postgres.js";
 import { serialised } from "./transaction.js";
 
 /** Applied in order and never edited once released: add a new one instead. */
@@ -88,18 +88,38 @@ const MIGRATIONS: string[][] = [
     `CREATE TRIGGER announce AFTER INSERT OR UPDATE ON action
      FOR EACH ROW EXECUTE FUNCTION announce_incident('incident_id')`,
   ],
+  // Faults that visitors switched on, which is what limits how often they can.
+  [
+    `CREATE TABLE demo_run (
+       id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+       fault text NOT NULL,
+       started_at timestamptz NOT NULL DEFAULT now(),
+       clears_at timestamptz NOT NULL,
+       cleared_at timestamptz
+     )`,
+  ],
 ];
 
+/** Reads only, so that a role which may not change the schema can still start. */
+async function version(db: Queryable): Promise<number> {
+  const { rows } = await db.query<{ found: boolean }>(
+    "SELECT to_regclass('schema_version') IS NOT NULL AS found",
+  );
+  if (!rows[0]!.found) return 0;
+  const latest = await db.query<{ version: number }>(
+    "SELECT coalesce(max(version), 0) AS version FROM schema_version",
+  );
+  return latest.rows[0]!.version;
+}
+
 export async function migrate(db: Db, target = MIGRATIONS.length): Promise<void> {
+  if ((await version(db)) >= target) return;
   // The API and the worker start together, so this takes the lock too.
   await serialised(db, async (tx) => {
     await tx.query("CREATE TABLE IF NOT EXISTS schema_version (version integer PRIMARY KEY)");
-    const { rows } = await tx.query<{ version: number }>(
-      "SELECT coalesce(max(version), 0) AS version FROM schema_version",
-    );
-    for (let version = rows[0]!.version; version < target; version++) {
-      for (const statement of MIGRATIONS[version]!) await tx.query(statement);
-      await tx.query("INSERT INTO schema_version (version) VALUES ($1)", [version + 1]);
+    for (let next = await version(tx); next < target; next++) {
+      for (const statement of MIGRATIONS[next]!) await tx.query(statement);
+      await tx.query("INSERT INTO schema_version (version) VALUES ($1)", [next + 1]);
     }
   });
 }

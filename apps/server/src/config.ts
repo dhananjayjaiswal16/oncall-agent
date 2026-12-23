@@ -8,12 +8,31 @@ export function loadServerConfig(env: Env) {
   };
 }
 
+export function loadSetupConfig(env: Env) {
+  return {
+    databaseUrl: requiredVar(env, "DATABASE_URL"),
+    passwords: {
+      oncall_api: requiredVar(env, "API_DB_PASSWORD"),
+      oncall_worker: requiredVar(env, "WORKER_DB_PASSWORD"),
+      oncall_runner: requiredVar(env, "RUNNER_DB_PASSWORD"),
+    },
+  };
+}
+
 export function loadApiConfig(env: Env) {
   return {
     ...loadServerConfig(env),
     port: wholeNumber(env, "PORT", 8080),
     // Empty means approvals are switched off.
     operatorPassword: env.OPERATOR_PASSWORD || undefined,
+    // Whether visitors may switch on a prepared fault, and where the services for that are.
+    demoShop:
+      env.DEMO_FAULTS === "on"
+        ? {
+            orders: requiredVar(env, "ORDERS_URL"),
+            inventory: requiredVar(env, "INVENTORY_URL"),
+          }
+        : undefined,
   };
 }
 

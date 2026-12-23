@@ -28,7 +28,7 @@ export function testDatabase(memory = new PGlite()): Db {
   const db = asDb(memory);
   beforeAll(() => migrate(db), 30_000);
   beforeEach(async () => {
-    await db.query("TRUNCATE incident, alert, step, action RESTART IDENTITY CASCADE");
+    await db.query("TRUNCATE incident, alert, step, action, demo_run RESTART IDENTITY CASCADE");
   });
   afterAll(() => memory.close());
   return db;

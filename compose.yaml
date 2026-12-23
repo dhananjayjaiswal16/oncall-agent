@@ -125,6 +125,10 @@ services:
         REDIS_URL: redis://queue:6379
       # Empty means nothing can be approved.
       OPERATOR_PASSWORD: ${OPERATOR_PASSWORD:-}
+      # Lets the web page switch on a few prepared faults.
+      DEMO_FAULTS: "on"
+      ORDERS_URL: http://orders:8080
+      INVENTORY_URL: http://inventory:8080
     ports: ["127.0.0.1:4105:8080"]
     depends_on:
       store: { condition: service_healthy }

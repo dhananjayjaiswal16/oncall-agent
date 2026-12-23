@@ -13,6 +13,9 @@ export type IncidentSummary = Wire<Incident>;
 export type IncidentView = Wire<IncidentDetail>;
 export type Status = IncidentSummary["status"];
 export type { Report } from "@oncall/agent/report";
+export type DemoState = Wire<
+  { enabled: false } | Awaited<ReturnType<import("./demo/demo.service.js").DemoService["state"]>>
+>;
 export type ActionRecord = IncidentView["actions"][number];
 export type Proposal = NonNullable<IncidentView["proposal"]>;
 export type Rating = NonNullable<IncidentSummary["rating"]>;
