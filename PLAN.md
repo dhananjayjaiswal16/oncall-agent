@@ -110,6 +110,11 @@ Evals come before the UI on purpose: without them you cannot tell whether a chan
 - **CI/CD:** GitHub Actions: test, build images, deploy on merge to `main`, roll back to the previous image.
 - **Operations:** health checks, uptime alert, error tracking, nightly database backup with one tested restore.
 - **Secrets:** environment variables on the host and in GitHub, never in the repo.
+- **Before going public:** own values for `ACTION_TOKEN`, the database passwords and the operator
+  password, with no defaults; database roles so that only the API and runner can write actions;
+  the shop's `/admin` routes, the API, Redis and Postgres kept private; visitors able to switch on
+  prepared faults only; HTTPS with `X-Forwarded-Proto` and a client address set by the proxy; rate
+  limits and a cap on open live views.
 
 ## 8. Risks
 

@@ -11,7 +11,8 @@ likely cause with evidence, and acts only after a person approves. See [PLAN.md]
 - [x] Evaluation harness with ten scenarios
 - [x] Incident API, queue and worker
 - [x] Web page that follows an investigation live
-- [ ] Approvals, deployment
+- [x] Actions that run only after the operator approves
+- [ ] Deployment
 
 ## Run it
 
@@ -78,9 +79,34 @@ links to the check it came from. The page updates itself while the agent works.
 
 Database triggers announce each change, and the API sends a complete snapshot over server-sent
 events, so a browser that reconnects has nothing to catch up on. The browser talks only to the web
-app, which passes on those two streams and nothing else.
+app, which passes on those two streams, and a signed-in operator's approvals and ratings.
 
 For work on the page, `npm run web:dev` runs it with live reload, reading from the API on port 4105.
+
+## Approve a fix
+
+When a report suggests rolling back, reverting the configuration or restarting, the operator can
+approve it from the incident page. Nothing changes without that. Set a password in `.env` first;
+without one, approvals are switched off.
+
+```sh
+OPERATOR_PASSWORD=at-least-twelve-characters
+```
+
+- An approval covers exactly that action, from that report, on that service. It is refused if the
+  alert has cleared or the report has changed since the page was shown.
+- It runs at most once, and expires after five minutes. A failed or interrupted action is not
+  retried; approve it again after looking.
+- The model cannot act, whatever a log line tells it: its tools only read. Only the `runner`
+  process holds the token that the shop's services ask for. It trusts the `action` table, so the
+  database is part of that boundary; separate database roles come with deployment.
+- A restart really exits the process. A bad release or a full disk is still there afterwards.
+
+The operator can also mark a report right or wrong.
+
+```sh
+npm run test:actions     # refused without approval, fixed with it; needs npm run up
+```
 
 ```sh
 npm run test:incidents   # restarts and a worker crash, with a fake model; needs npm run up
