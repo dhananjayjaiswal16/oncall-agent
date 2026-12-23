@@ -202,6 +202,8 @@ services:
 
   loki:
     image: grafana/loki:3.6.24
+    volumes:
+      - ./deploy/loki.yml:/etc/loki/local-config.yaml:ro
     ports: ["127.0.0.1:4110:3100"]
 
   # Reads log files from a shared volume, so it never needs the Docker socket.
