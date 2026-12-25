@@ -12,10 +12,7 @@ export function IncidentList({ incidents }: { incidents: IncidentSummary[] }) {
     return (
       <div className="panel">
         <p>No incidents yet.</p>
-        <p>
-          Break something in the demo shop, and the alert it raises will appear here. For example:
-        </p>
-        <pre>curl -X POST http://127.0.0.1:4101/admin/faults/bad-deploy</pre>
+        <p>When something breaks in the demo shop, the alert it raises will appear here.</p>
       </div>
     );
   }

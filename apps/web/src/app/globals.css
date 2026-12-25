@@ -161,6 +161,25 @@ pre {
   margin-top: 0;
 }
 
+.faults {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 0.6rem;
+}
+.faults li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+}
+.faults button {
+  min-width: 13rem;
+}
+.faults button:disabled {
+  cursor: not-allowed;
+}
+
 .status {
   font-weight: 500;
   color: var(--muted);

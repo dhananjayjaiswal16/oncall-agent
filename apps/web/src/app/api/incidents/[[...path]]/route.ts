@@ -1,9 +1,13 @@
 import { apiPath, apiUrl, authorization } from "../../../../lib/api";
+import { clientAddress } from "../../../../lib/client-address";
 import { readLimited } from "../../../../lib/read-limited";
 import { sameOrigin } from "../../../../lib/same-origin";
 import { sessionToken } from "../../../../lib/session-cookie";
+import { viewerLimit } from "../../../../lib/viewer-limit";
 
 export const dynamic = "force-dynamic";
+
+const takeViewer = viewerLimit({ total: 200, perClient: 12 });
 
 type Context = { params: Promise<{ path?: string[] }> };
 
@@ -29,8 +33,24 @@ async function forward(path: string, init: RequestInit) {
 export async function GET(request: Request, context: Context) {
   const path = apiPath("GET", await segments(context));
   if (!path) return new Response(null, { status: 404 });
+  const leave = takeViewer(clientAddress(request));
+  if (!leave) return new Response(null, { status: 429 });
   // Passing the signal on closes the upstream stream when the viewer leaves.
-  return forward(path, { signal: request.signal });
+  return until(await forward(path, { signal: request.signal }), request.signal, leave);
+}
+
+/** Calls `done` once the response has been sent in full, or the viewer has left. */
+function until(response: Response, signal: AbortSignal, done: () => void): Response {
+  if (!response.body) {
+    done();
+    return response;
+  }
+  const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+  void response.body
+    .pipeTo(writable, { signal })
+    .catch(() => undefined)
+    .finally(done);
+  return new Response(readable, response);
 }
 
 export async function POST(request: Request, context: Context) {

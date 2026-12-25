@@ -1,4 +1,4 @@
-import type { IncidentSummary, IncidentView } from "@oncall/server/contract";
+import type { DemoState, IncidentSummary, IncidentView } from "@oncall/server/contract";
 
 /** Read when used, not when built, so that one build runs anywhere. */
 export const apiUrl = () => process.env.API_URL ?? "http://127.0.0.1:4105";
@@ -44,6 +44,10 @@ async function read<T>(
 
 export async function readIncidents(): Promise<IncidentSummary[] | null> {
   return (await read<IncidentSummary[] | null>("/incidents"))?.body ?? null;
+}
+
+export async function readDemo(): Promise<DemoState | null> {
+  return (await read<DemoState | null>("/demo"))?.body ?? null;
 }
 
 export async function readIncident(id: string): Promise<IncidentView | "missing" | null> {

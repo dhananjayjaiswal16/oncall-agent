@@ -4,6 +4,7 @@ import { clientAddress } from "../src/lib/client-address.js";
 import { readLimited } from "../src/lib/read-limited.js";
 import { returnTo } from "../src/lib/return-to.js";
 import { sameOrigin } from "../src/lib/same-origin.js";
+import { viewerLimit } from "../src/lib/viewer-limit.js";
 
 describe("the proxy", () => {
   it("passes on the live views and the operator's commands, and nothing else", () => {
@@ -44,5 +45,18 @@ describe("the proxy", () => {
     expect(await readLimited(post("x".repeat(20_000)))).toBeNull();
     expect(clientAddress(post("", { "x-forwarded-for": "6.6.6.6, 10.0.0.1" }))).toBe("10.0.0.1");
     expect(clientAddress(post(""))).toBe("unknown");
+  });
+
+  it("has room for only so many live views, overall and per client", () => {
+    const take = viewerLimit({ total: 3, perClient: 2 });
+    const first = take("a")!;
+    expect(take("a")).not.toBeNull();
+    expect(take("a")).toBeNull();
+    expect(take("b")).not.toBeNull();
+    expect(take("c")).toBeNull();
+    first();
+    first();
+    expect(take("c")).not.toBeNull();
+    expect(take("d")).toBeNull();
   });
 });

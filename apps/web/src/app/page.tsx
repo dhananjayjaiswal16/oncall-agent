@@ -1,9 +1,11 @@
+import { BreakShop } from "../components/break-shop";
 import { LiveIncidentList } from "../components/incident-list";
-import { readIncidents } from "../lib/api";
+import { readDemo, readIncidents } from "../lib/api";
 
 export const dynamic = "force-dynamic";
 
 export default async function Home() {
+  const [demo, incidents] = await Promise.all([readDemo(), readIncidents()]);
   return (
     <>
       <h1>Incidents</h1>
@@ -11,7 +13,8 @@ export default async function Home() {
         When an alert fires, the agent checks metrics, logs and recent changes, then says what it
         thinks went wrong and what that is based on.
       </p>
-      <LiveIncidentList initial={await readIncidents()} />
+      <BreakShop demo={demo} />
+      <LiveIncidentList initial={incidents} />
     </>
   );
 }
