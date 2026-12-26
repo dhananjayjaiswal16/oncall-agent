@@ -82,9 +82,10 @@ try {
   );
   check("a visitor can break the shop", (await post("/api/demo/bad-deploy")).status === 202);
   check("but not again straight away", (await post("/api/demo/bad-config")).status === 429);
+  // Named after whichever service's alert arrives first: orders, or the gateway in front of it.
   await waitFor(
     "the incident",
-    async () => (await (await fetch(SITE)).text()).includes("HighErrorRate on orders"),
+    async () => (await (await fetch(SITE)).text()).includes("HighErrorRate on "),
     180_000,
   );
   check("the alert becomes an incident", true);
@@ -142,6 +143,11 @@ try {
 } catch (error) {
   console.error(`FAIL ${error.message}`);
   console.error(String(error.stderr ?? "").slice(-2000));
+  // An annotation on the run, which can be read without the log.
+  if (process.env.GITHUB_ACTIONS) {
+    const detail = `${error.message}\n${String(error.stderr ?? "").slice(-1000)}`;
+    console.log(`::error::${detail.replaceAll("%", "%25").replaceAll("\n", "%0A")}`);
+  }
   console.error(compose("logs", "--tail", "30", "setup", "api", "web", "caddy"));
   process.exitCode = 1;
 } finally {
