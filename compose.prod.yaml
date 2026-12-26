@@ -1,0 +1,131 @@
+# Added on top of compose.yaml on the server. Only Caddy is reachable from outside, every secret
+# must be given, and each process gets its own database role. Passwords go into addresses, so keep
+# them to letters and digits.
+x-restart: &restart
+  restart: unless-stopped
+
+# Each process waits for the schema and its role to exist.
+x-after-setup: &after-setup
+  setup: { condition: service_completed_successfully }
+
+services:
+  caddy:
+    <<: *restart
+    image: caddy:2.11.9-alpine
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?}
+    ports:
+      - "${BIND_ADDRESS:-0.0.0.0}:${HTTP_PORT:-80}:80"
+      - "${BIND_ADDRESS:-0.0.0.0}:${HTTPS_PORT:-443}:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      # Certificates, which must outlive the container.
+      - caddy-data:/data
+    depends_on:
+      web: { condition: service_healthy }
+
+  setup:
+    image: oncall-agent/server
+    pull_policy: never
+    command: ["node", "apps/server/dist/setup.js"]
+    environment:
+      DATABASE_URL: postgres://oncall:${STORE_PASSWORD:?}@store:5432/oncall
+      API_DB_PASSWORD: ${API_DB_PASSWORD:?}
+      WORKER_DB_PASSWORD: ${WORKER_DB_PASSWORD:?}
+      RUNNER_DB_PASSWORD: ${RUNNER_DB_PASSWORD:?}
+    depends_on:
+      store: { condition: service_healthy }
+
+  postgres:
+    <<: *restart
+    environment:
+      POSTGRES_PASSWORD: ${SHOP_DB_PASSWORD:?}
+
+  inventory:
+    <<: *restart
+    ports: !reset []
+    environment:
+      ACTION_TOKEN: ${ACTION_TOKEN:?}
+
+  orders:
+    <<: *restart
+    ports: !reset []
+    environment:
+      ACTION_TOKEN: ${ACTION_TOKEN:?}
+      DATABASE_URL: postgres://shop:${SHOP_DB_PASSWORD:?}@postgres:5432/shop
+
+  gateway:
+    <<: *restart
+    ports: !reset []
+    environment:
+      ACTION_TOKEN: ${ACTION_TOKEN:?}
+
+  traffic:
+    <<: *restart
+    ports: !reset []
+
+  alert-sink:
+    <<: *restart
+    ports: !reset []
+
+  store:
+    <<: *restart
+    ports: !reset []
+    environment:
+      POSTGRES_PASSWORD: ${STORE_PASSWORD:?}
+    volumes:
+      - ${STORE_DIR:-./.data/store}:/var/lib/postgresql/data
+
+  queue:
+    <<: *restart
+    ports: !reset []
+
+  api:
+    <<: *restart
+    ports: !reset []
+    environment:
+      DATABASE_URL: postgres://oncall_api:${API_DB_PASSWORD:?}@store:5432/oncall
+      OPERATOR_PASSWORD: ${OPERATOR_PASSWORD:?}
+    depends_on: *after-setup
+
+  web:
+    <<: *restart
+    ports: !reset []
+
+  runner:
+    <<: *restart
+    environment:
+      DATABASE_URL: postgres://oncall_runner:${RUNNER_DB_PASSWORD:?}@store:5432/oncall
+      ACTION_TOKEN: ${ACTION_TOKEN:?}
+    depends_on: *after-setup
+
+  # Always on here. The request caps in .env.example still apply.
+  worker:
+    <<: *restart
+    profiles: !reset []
+    environment:
+      DATABASE_URL: postgres://oncall_worker:${WORKER_DB_PASSWORD:?}@store:5432/oncall
+      GEMINI_API_KEY: ${GEMINI_API_KEY:?}
+    depends_on: *after-setup
+
+  prometheus:
+    <<: *restart
+    ports: !reset []
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+
+  alertmanager:
+    <<: *restart
+    ports: !reset []
+
+  loki:
+    <<: *restart
+    ports: !reset []
+
+  alloy:
+    <<: *restart
+
+volumes:
+  caddy-data:

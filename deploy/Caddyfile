@@ -1,0 +1,9 @@
+# HTTPS certificates are fetched and renewed by itself. Caddy sets X-Forwarded-For and
+# X-Forwarded-Proto afresh, ignoring whatever a visitor sent.
+{$SITE_ADDRESS} {
+	header Strict-Transport-Security "max-age=31536000"
+	request_body {
+		max_size 64KB
+	}
+	reverse_proxy web:3000
+}
