@@ -1,0 +1,20 @@
+name: Uptime
+# GitHub emails the owner when a run fails. Set the repository variable SITE_URL to switch it on.
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    if: vars.SITE_URL != ''
+    runs-on: ubuntu-latest
+    steps:
+      - name: The page answers, and can reach its API
+        env:
+          SITE_URL: ${{ vars.SITE_URL }}
+        run: |
+          page=$(curl -fsS --retry 3 --retry-delay 20 --retry-all-errors --max-time 20 "$SITE_URL")
+          grep -q "Break the demo shop" <<<"$page"

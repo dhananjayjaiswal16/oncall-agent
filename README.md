@@ -73,13 +73,14 @@ curl http://127.0.0.1:4105/incidents/1        # alerts, steps and report
 
 ## Follow an investigation
 
-Open http://127.0.0.1:4130. It lists the incidents, and each one has a page showing the alert, every
+Open http://127.0.0.1:4130. It has buttons that switch on a prepared fault, and lists the incidents, and each one has a page showing the alert, every
 check the agent made and what came back, then the likely cause with the evidence for it. Evidence
 links to the check it came from. The page updates itself while the agent works.
 
 Database triggers announce each change, and the API sends a complete snapshot over server-sent
 events, so a browser that reconnects has nothing to catch up on. The browser talks only to the web
-app, which passes on those two streams, and a signed-in operator's approvals and ratings.
+app, which passes on those two streams, the fault buttons, and a signed-in operator's approvals and
+ratings.
 
 For work on the page, `npm run web:dev` runs it with live reload, reading from the API on port 4105.
 
@@ -99,7 +100,7 @@ OPERATOR_PASSWORD=at-least-twelve-characters
   retried; approve it again after looking.
 - The model cannot act, whatever a log line tells it: its tools only read. Only the `runner`
   process holds the token that the shop's services ask for. It trusts the `action` table, so the
-  database is part of that boundary; separate database roles come with deployment.
+  database is part of that boundary: on a server the worker's database role cannot write to it.
 - A restart really exits the process. A bad release or a full disk is still there afterwards.
 
 The operator can also mark a report right or wrong.
@@ -111,6 +112,11 @@ npm run test:actions     # refused without approval, fixed with it; needs npm ru
 ```sh
 npm run test:incidents   # restarts and a worker crash, with a fake model; needs npm run up
 ```
+
+## Deploy
+
+One server running the same Compose file with a production layer on top: see
+[deploy/README.md](deploy/README.md).
 
 ## Code layout
 

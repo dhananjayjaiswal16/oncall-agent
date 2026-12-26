@@ -104,12 +104,14 @@ Evals come before the UI on purpose: without them you cannot tell whether a chan
 
 ## 7. Deployment and production
 
-- **UI:** Vercel, at `oncall.dhananjayjaiswal16.dev`.
-- **Backend, demo shop, monitoring:** one small Linux VM running Docker Compose, HTTPS through Caddy.
-  Pick the provider and check current prices at milestone 7.
-- **CI/CD:** GitHub Actions: test, build images, deploy on merge to `main`, roll back to the previous image.
-- **Operations:** health checks, uptime alert, error tracking, nightly database backup with one tested restore.
-- **Secrets:** environment variables on the host and in GitHub, never in the repo.
+- **Where:** one OVHcloud VPS-1 running everything with Docker Compose, HTTPS through Caddy, at
+  `oncall.dhananjayjaiswal16.dev`. The UI is on the same server, not on Vercel, to have one thing to
+  look after.
+- **CI/CD:** GitHub Actions tests every push, including the production setup. Deploying is one
+  script over SSH, so that no server key is kept in GitHub; an earlier commit rolls it back.
+- **Operations:** health checks, uptime check from GitHub Actions, nightly database backup with a
+  tested restore. No error tracking service: container logs are enough for one server.
+- **Secrets:** in `.env` on the server, never in the repo.
 - **Before going public:** own values for `ACTION_TOKEN`, the database passwords and the operator
   password, with no defaults; database roles so that only the API and runner can write actions;
   the shop's `/admin` routes, the API, Redis and Postgres kept private; visitors able to switch on
@@ -127,4 +129,4 @@ Evals come before the UI on purpose: without them you cannot tell whether a chan
 
 ## 9. Open decisions
 
-- Monthly budget for the model API and the VM.
+- None. The model API is the free tier, and the VM is about ₹420 a month plus tax.
