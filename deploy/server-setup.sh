@@ -1,11 +1,24 @@
 #!/usr/bin/env bash
-# Prepares a fresh Ubuntu server. Safe to run again.
-#   sudo bash server-setup.sh oncall.example.dev
+# Prepares a fresh Ubuntu server. Safe to run again. Run it as root, or with sudo.
+#   bash server-setup.sh oncall.example.dev
 set -euo pipefail
 
 site=${1:?give the domain name the page will be served at}
-owner=${SUDO_USER:?run this with sudo, from your own account}
 app=/opt/oncall-agent
+[ "$(id -u)" = 0 ] || { echo "run this as root, or with sudo" >&2; exit 1; }
+
+# The app belongs to an ordinary account. Where the provider gives only root, make one that the same
+# SSH keys open.
+owner=${SUDO_USER:-root}
+if [ "$owner" = root ]; then
+  owner=oncall
+  id "$owner" >/dev/null 2>&1 || useradd --create-home --shell /bin/bash "$owner"
+  if [ -f /root/.ssh/authorized_keys ]; then
+    home=$(getent passwd "$owner" | cut -d: -f6)
+    install -d -m 700 -o "$owner" -g "$owner" "$home/.ssh"
+    install -m 600 -o "$owner" -g "$owner" /root/.ssh/authorized_keys "$home/.ssh/authorized_keys"
+  fi
+fi
 
 apt-get update
 apt-get install -y docker.io docker-compose-v2 docker-buildx git openssl ufw unattended-upgrades
@@ -55,5 +68,5 @@ install -d -m 700 /var/backups/oncall-agent
 echo "30 2 * * * root $app/deploy/nightly.sh >>/var/log/oncall-agent-nightly.log 2>&1" \
   >/etc/cron.d/oncall-agent
 
-echo "Done. Next: put your Gemini key in $app/.env, then sign in again and run"
+echo "Done. Next: put your Gemini key in $app/.env, then sign in again as $owner and run"
 echo "  cd $app && docker compose up -d --build --wait"

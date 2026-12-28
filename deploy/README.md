@@ -10,13 +10,15 @@ HTTPS certificate. Needs Ubuntu, 4 GB of memory and a domain name.
 
    ```sh
    curl -fsSLO https://raw.githubusercontent.com/dhananjayjaiswal16/oncall-agent/main/deploy/server-setup.sh
-   sudo bash server-setup.sh oncall.example.dev
+   sudo bash server-setup.sh oncall.example.dev   # no sudo needed if you are root
    ```
 
    This installs Docker, closes every port but SSH and HTTPS, clones the repository to
-   `/opt/oncall-agent` and writes `.env` there with new passwords.
+   `/opt/oncall-agent` and writes `.env` there with new passwords. If you ran it as root, it also
+   makes an account called `oncall` that your SSH key opens: use that one from then on.
 
-3. Add `GEMINI_API_KEY` to `/opt/oncall-agent/.env`, sign in to the server again, then:
+3. Add `GEMINI_API_KEY` to `/opt/oncall-agent/.env`, sign in to the server again as your own account
+   (or `oncall`), then:
 
    ```sh
    cd /opt/oncall-agent && docker compose up -d --build --wait
