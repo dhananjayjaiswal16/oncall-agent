@@ -13,7 +13,8 @@ HTTPS certificate. Needs Ubuntu, 4 GB of memory and a domain name.
    sudo bash server-setup.sh oncall.example.dev   # no sudo needed if you are root
    ```
 
-   This installs Docker, closes every port but SSH and HTTPS, clones the repository to
+   This installs Docker, closes every port but SSH and HTTPS, turns off password logins if you
+   have an SSH key there, clones the repository to
    `/opt/oncall-agent` and writes `.env` there with new passwords. If you ran it as root, it also
    makes an account called `oncall` that your SSH key opens: use that one from then on.
 

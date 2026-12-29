@@ -31,6 +31,18 @@ fi
 systemctl enable --now docker
 usermod -aG docker "$owner"
 
+# Keys only from now on, but never before there is a key to get in with. The first file read wins,
+# so this has to sort ahead of the ones the image ships.
+home=$(getent passwd "$owner" | cut -d: -f6)
+if [ -s "$home/.ssh/authorized_keys" ]; then
+  install -d /etc/ssh/sshd_config.d
+  printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\n' \
+    >/etc/ssh/sshd_config.d/00-oncall-agent.conf
+  systemctl try-reload-or-restart ssh
+else
+  echo "warning: $owner has no SSH key, so password logins stay on" >&2
+fi
+
 ufw allow OpenSSH
 ufw allow 80/tcp
 ufw allow 443/tcp
