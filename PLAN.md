@@ -102,9 +102,12 @@ Each ends with something you can demonstrate.
 
 Evals come before the UI on purpose: without them you cannot tell whether a change helped.
 
+**Not built, from the design above:** tool servers over MCP, OpenTelemetry tracing, the limit on
+time per incident and the evaluation run in CI. The tools are plain functions.
+
 ## 7. Deployment and production
 
-- **Where:** one OVHcloud VPS-1 running everything with Docker Compose, HTTPS through Caddy, at
+- **Where:** one Contabo Cloud VPS 4 running everything with Docker Compose, HTTPS through Caddy, at
   `oncall.dhananjayjaiswal16.dev`. The UI is on the same server, not on Vercel, to have one thing to
   look after.
 - **CI/CD:** GitHub Actions tests every push, including the production setup. Deploying is one
@@ -129,4 +132,4 @@ Evals come before the UI on purpose: without them you cannot tell whether a chan
 
 ## 9. Open decisions
 
-- None. The model API is the free tier, and the VM is about ₹420 a month plus tax.
+- None. The model API is the free tier, and the VM is $9.09 a month.
