@@ -19,7 +19,7 @@ const orders = createService({ service: "orders" });
 
 beforeAll(async () => {
   const inventoryUrl = await inventory.app.listen({ port: 0 });
-  addOrderRoutes(orders, { db, inventoryUrl, poolSize: 5, timeoutMs: 50 });
+  addOrderRoutes(orders, { db, inventoryUrl, poolSize: 5, timeoutMs: 150 });
 });
 
 afterAll(async () => {

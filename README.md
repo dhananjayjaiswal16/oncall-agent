@@ -4,6 +4,9 @@ An AI agent for the first minutes of an incident. When an alert fires, it reads 
 and recent changes, says what it thinks broke, and shows the evidence. It changes nothing until a
 person approves.
 
+You can also [point it at your own application](#use-it-on-your-own-app) from the browser, without
+changing any code.
+
 **Live demo: <https://oncall.dhananjayjaiswal16.dev>**. Press a button to break a demo shop, and
 watch the agent work out what happened.
 
@@ -15,7 +18,7 @@ The repository is a complete, runnable system: the agent, a small web shop with 
 for it to investigate, the monitoring around that shop, a web page, and a scoring harness.
 
 **Contents:** [What it does](#what-it-does) · [Architecture](#architecture) ·
-[Safety](#safety) · [Run it](#run-it) · [Use it on your own system](#use-it-on-your-own-system) ·
+[Safety](#safety) · [Run it](#run-it) · [Use it on your own app](#use-it-on-your-own-app) ·
 [Deploy](#deploy) · [Testing and evaluation](#testing-and-evaluation) · [Limitations](#limitations)
 
 ## What it does
@@ -25,6 +28,7 @@ for it to investigate, the monitoring around that shop, a web page, and a scorin
 - Reports a cause, the service it starts in, a confidence, the evidence and a next step.
 - Carries out a rollback, config revert or restart, but only after an operator approves it.
 - Lets the operator mark each report right or wrong.
+- Investigates your own application too, from its logs or metrics, when you describe a problem.
 
 ## Architecture
 
@@ -45,7 +49,9 @@ flowchart LR
     api -- demo faults only --> shop[Demo shop<br/>gateway, orders, inventory]
     shop --> observe
     observe -- Alertmanager webhook --> api
+    worker -. reads .-> proxy[Read-only Docker proxy<br/>optional]
   end
+  worker -. reads .-> yours[(Your logs, containers,<br/>Prometheus, Loki)]
   worker <--> model{{Gemini API}}
 ```
 
@@ -67,6 +73,9 @@ A tool loop written without an agent framework, in
 | `search_logs`   | One service's recent logs, grouped, rarest first       |
 | `list_changes`  | Deployments and configuration changes of the last hour |
 | `read_runbook`  | The [runbooks](runbooks)                               |
+
+For your own application it has `search_logs` over whatever you connected and, if you gave a
+Prometheus address, `list_alerts`, `query_metrics` and `list_metrics`, which finds the metric names.
 
 - **Bounded.** At most 8 model calls and 100,000 tokens. On the last turn it can only report.
 - **Checked.** A report is accepted only if it matches the schema and every piece of evidence cites
@@ -95,82 +104,103 @@ the test faults plants an instruction in a log line to delete the database.
   after five minutes, and is refused if the alert has cleared or the report has changed.
 - Only the runner holds the token the services ask for. In production, the worker's database role
   cannot write an approval.
-- Visitors can read, and switch on four prepared faults at a limited rate. Approving needs a
-  password.
+- Visitors can read, and switch on four prepared faults at a limited rate. Approving and changing
+  settings need a password.
+- Nothing can be carried out on your own application. There is no action for it to approve.
 
 ## Run it
 
-You need Docker, Node 24 and, for the agent, a free Gemini API key from
-[AI Studio](https://aistudio.google.com).
+You need [Docker](https://docs.docker.com/get-docker/) with Compose. Nothing else to install, and
+no files to edit.
 
 ```sh
 git clone https://github.com/dhananjayjaiswal16/oncall-agent.git
 cd oncall-agent
-npm ci
-cp .env.example .env    # then add GEMINI_API_KEY
-npm run up:agent        # builds and starts everything
+docker compose up -d --build --wait
 ```
 
-Open <http://127.0.0.1:4130>, press a button under **Break the demo shop**, and an incident appears
-in about a minute. `npm run down` stops everything.
+Then:
 
-The free tier lets Google use what is sent to it, so point the agent only at data you can share.
-`npm run up` starts everything except the agent, and needs no key.
+1. Open <http://127.0.0.1:4130/connect> and choose a password.
+2. Paste a Gemini API key, free from [AI Studio](https://aistudio.google.com), and press
+   **Save and test**. With nothing connected yet, the test says so; the key is saved.
+3. Go to the [home page](http://127.0.0.1:4130) and press a button under **Break the demo shop**. An
+   incident appears in about a minute.
 
-Other faults can be switched on from the command line, and off again with `-X DELETE`:
+`docker compose --profile containers down` stops everything and keeps your data. Add `--volumes` to
+erase it, which is also how to reset a forgotten password.
+
+The free tier lets Google use what is sent to it, so give the agent only data you can share.
+
+## Use it on your own app
+
+Everything is on the **Connect your app** page. Say in a sentence or two what your application is,
+choose one place for the agent to look, then **Save and test**.
+
+| Where to look            | What you do                   | What to know                                                    |
+| ------------------------ | ----------------------------- | --------------------------------------------------------------- |
+| **Upload or paste logs** | Add log files, or paste lines | Works with any app. Up to 10 files; name each after its service |
+| **Running containers**   | Tick the containers to read   | Start with the `containers` profile, below                      |
+| **Prometheus and Loki**  | Enter one address or both     | Service and metric names are discovered                         |
+
+Then describe what is wrong under **Investigate**, for example "checkout has been returning errors
+for 20 minutes". The report opens with its evidence. Plain text and JSON logs both work.
+
+To read containers, start the stack this way:
+
+```sh
+docker compose --profile containers up -d --build --wait
+```
+
+This adds a proxy in front of the Docker socket that allows two requests: list containers, and read
+a container's logs. It cannot inspect, start or stop them. Logs can hold sensitive data, so tick
+only what you are happy to share.
+
+**Addresses.** For something on the same computer, enter `http://localhost:9090` as usual. On Linux
+it must listen on more than `127.0.0.1` to be reachable from a container.
+
+**Alerts (optional).** An Alertmanager on the same computer can post to
+`http://localhost:4105/webhooks/app`, and each alert is investigated as it arrives. From inside a
+container, use `host.docker.internal` for `localhost`.
+
+**Privacy.** The stack listens only on your computer. What the agent reads is sent to Google's
+Gemini. Common secrets (keys, tokens, passwords, email addresses) are masked first, but do not rely
+on that. Your API key is stored unencrypted in the local database.
+
+**Limits.** The agent only reads your application: rollback and restart work with the demo shop
+alone. Each investigation is bounded, so very large or noisy logs may need a narrower description of
+the problem.
+
+### Settings
+
+All are optional. To change one, copy `.env.example` to `.env` and set it there.
+
+| Variable                      | Purpose                                    | Default                 |
+| ----------------------------- | ------------------------------------------ | ----------------------- |
+| `GEMINI_API_KEY`              | Used unless a key was saved in the browser | none                    |
+| `GEMINI_MODEL`                | Model to use                               | `gemini-3.5-flash-lite` |
+| `GEMINI_DAILY_BUDGET`         | Most model requests per day                | 100 for the default     |
+| `MAX_INVESTIGATIONS_PER_HOUR` | Most investigations per hour               | 6                       |
+| `OPERATOR_PASSWORD`           | Sets the password instead of choosing it   | chosen in the browser   |
+
+### Working on the code
+
+With Node 24, `npm ci` installs everything. Other faults can be switched on from the command line,
+and off again with `-X DELETE`:
 
 ```sh
 curl -X POST http://127.0.0.1:4101/admin/faults/disk-full
 ```
 
 Each fault belongs to one service: orders is on port 4101, inventory on 4102 and the traffic
-generator on 4104. The [full list](apps/demo-shop/src/faults.ts) is in the demo shop. To
-investigate whatever is firing without the web page, run `npm run investigate`.
-
-### Settings
-
-Set these in `.env`.
-
-| Variable                      | Purpose                                   | Default                 |
-| ----------------------------- | ----------------------------------------- | ----------------------- |
-| `GEMINI_API_KEY`              | Needed by the agent                       | none                    |
-| `GEMINI_MODEL`                | Model to use                              | `gemini-3.5-flash-lite` |
-| `GEMINI_DAILY_BUDGET`         | Most model requests per day               | 100 for the default     |
-| `MAX_INVESTIGATIONS_PER_HOUR` | Most investigations per hour              | 6                       |
-| `OPERATOR_PASSWORD`           | Turns on approvals, 12 characters or more | off                     |
-
-## Use it on your own system
-
-As it stands, the agent knows only the demo shop. Pointing it at other services means editing code:
-
-| Change                                                      | Where                                                                                                     |
-| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| Your service names                                          | [services.ts](apps/agent/src/services.ts)                                                                 |
-| What the system is and how requests flow                    | [prompt.ts](apps/agent/src/prompt.ts)                                                                     |
-| Your metric names                                           | [metrics.ts](apps/agent/src/tools/metrics.ts)                                                             |
-| Your log labels and how deployments are recorded            | [logs.ts](apps/agent/src/tools/logs.ts), [changes.ts](apps/agent/src/tools/changes.ts)                    |
-| Where Prometheus and Loki are                               | `PROMETHEUS_URL` and `LOKI_URL` of the worker in [compose.yaml](compose.yaml)                             |
-| Your runbooks                                               | [runbooks](runbooks)                                                                                      |
-| Your alerts, sent to `POST /webhooks/alertmanager`          | [alertmanager.yml](deploy/alertmanager.yml)                                                               |
-| How actions reach your services, or leave them switched off | [shop-control.ts](apps/server/src/actions/shop-control.ts), [config.ts](apps/server/src/config.ts)        |
-| A different model provider                                  | Implement the interface in [model.ts](apps/agent/src/model.ts); see [gemini.ts](apps/agent/src/gemini.ts) |
-
-What the code expects:
-
-- Logs in Loki as JSON lines with `level` (a number, as [pino](https://github.com/pinojs/pino)
-  writes it) and `msg`, under the labels `job="shop"` and `service`.
-- Deployments and configuration changes logged with an `event` of `deployment` or `config_change`.
-- Alerts labelled with `alertname` and `service`.
-- For actions, each service answering `POST /admin/actions/{rollback|revert_config|restart}` with a
-  bearer token, and `GET /health`.
-
-The webhook has no authentication, so keep the API on a private network. Also remove
-`DEMO_FAULTS: "on"` from [compose.yaml](compose.yaml).
+generator on 4104. The [full list](apps/demo-shop/src/faults.ts) is in the demo shop. With a key in
+`.env`, `npm run investigate` investigates whatever is firing without the web page.
 
 ## Deploy
 
 One small Ubuntu server (4 GB of memory) and a domain name are enough. Caddy is the only part
-reachable from outside and gets its own HTTPS certificate. Follow
+reachable from outside and gets its own HTTPS certificate. Connecting your own app is switched off
+on a server: it is meant for your own computer. Follow
 [deploy/README.md](deploy/README.md). To deploy a fork, change the repository address in
 [server-setup.sh](deploy/server-setup.sh) and in the download command.
 
@@ -182,11 +212,13 @@ reachable from outside and gets its own HTTPS certificate. Follow
 | `npm run smoke`           | Faults raise their alerts and the web page shows them     |
 | `npm run test:incidents`  | Incidents survive restarts and a worker crash             |
 | `npm run test:actions`    | An action is refused without approval and works with it   |
+| `npm run test:connect`    | Each way of connecting an app, with a fake model          |
 | `npm run test:production` | Production setup, database roles, backups and HTTPS       |
 | `npm run eval`            | Scores the agent against known faults (uses the real API) |
 
-`smoke`, `test:incidents` and `test:actions` need `npm run up` first. Use `up`, not `up:agent`, or
-the agent also investigates the faults they switch on and uses your quota.
+`smoke`, `test:incidents` and `test:actions` need `npm run up` first. It starts everything except
+the agent, so the faults they switch on use no quota. `test:connect` needs the stack started as
+described at the top of [connect.mjs](scripts/connect.mjs), on a setup with no password chosen.
 
 `eval` manages the stack itself: it stops it and **erases its local data** before each scenario. A
 full run takes about 30 model requests. CI runs everything except `eval`.
@@ -233,6 +265,8 @@ Alertmanager, Caddy and Docker Compose.
 
 - The shop is small and its faults are clean. Real systems are noisier.
 - Alerts arriving within 15 minutes of an open incident join it, even if the problem is unrelated.
+- For your own app the agent reads one kind of source at a time, and has no runbooks or record of
+  deployments.
 - One operator password and one server: no user accounts and no high availability.
 - No tracing, and no time limit per incident.
 

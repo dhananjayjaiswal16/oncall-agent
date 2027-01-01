@@ -53,7 +53,11 @@ function ReportPanel({
       </dl>
       <h3>Suggested next step: {ACTION_LABELS[report.action].toLowerCase()}</h3>
       <p>{report.suggestedAction}</p>
-      <p className="note">The agent only reads. Changing anything takes your approval.</p>
+      <p className="note">
+        {incident.source === "app"
+          ? "The agent only reads. Nothing here can change your application."
+          : "The agent only reads. Changing anything takes your approval."}
+      </p>
       <Remedy incident={incident} operator={operator} />
       <h3>Evidence</h3>
       <Findings report={report} steps={incident.steps} />
@@ -68,7 +72,7 @@ function Progress({ status, steps, attempts, failure }: IncidentView) {
     status === "investigating"
       ? ["The agent is investigating", attempts > 1 ? `Attempt ${attempts}, ${checks}` : checks]
       : status === "open"
-        ? ["Waiting for the agent", "It starts shortly after the alert, if the worker is running."]
+        ? ["Waiting for the agent", "It starts shortly, if the worker is running."]
         : ["No report", failure ?? ""];
   return (
     <section className="panel" aria-live="polite">

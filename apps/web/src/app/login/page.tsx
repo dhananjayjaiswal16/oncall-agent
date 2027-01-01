@@ -11,7 +11,9 @@ export default async function Login({
   return (
     <>
       <h1>Sign in</h1>
-      <p className="lead">Only the operator can approve actions and rate reports.</p>
+      <p className="lead">
+        Only the operator can change settings, approve actions and rate reports.
+      </p>
       <SignInForm next={returnTo((await searchParams).next)} />
     </>
   );

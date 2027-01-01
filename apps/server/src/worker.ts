@@ -1,11 +1,12 @@
-import { createAgent } from "@oncall/agent/agent";
-import { loadAgentConfig } from "@oncall/agent/config";
+import { loadAgentSettings } from "@oncall/agent/config";
 import { Worker } from "bullmq";
 import { loadWorkerConfig } from "./config.js";
+import { ConnectStore } from "./connect/connect-store.js";
 import { migrate } from "./database/migrations.js";
 import { postgres } from "./database/postgres.js";
 import { Attempts } from "./incidents/attempts.js";
 import { IncidentQueries } from "./incidents/incident-queries.js";
+import { investigators } from "./investigations/investigator.js";
 import { BullInvestigationQueue, MAX_TRIES, QUEUE_NAME } from "./investigations/queue.js";
 import { reconcile } from "./investigations/reconcile.js";
 import { runInvestigation } from "./investigations/run-investigation.js";
@@ -17,11 +18,16 @@ const log = (message: string) => console.log(`${new Date().toISOString()} ${mess
 const onError = (error: Error) => log(error.message);
 
 const config = loadWorkerConfig(process.env);
-const { model, modelName, budget, tools } = createAgent(loadAgentConfig(process.env));
-await budget.verify();
-
+const settings = loadAgentSettings(process.env);
 const db = postgres(config.databaseUrl, onError);
 await migrate(db);
+const { prepare, budget } = investigators({
+  settings,
+  store: new ConnectStore(db),
+  envKey: process.env.GEMINI_API_KEY || undefined,
+  dockerUrl: process.env.DOCKER_PROXY_URL || undefined,
+});
+await budget.verify();
 const attempts = new Attempts(db);
 const queries = new IncidentQueries(db);
 const queue = new BullInvestigationQueue(config.redisUrl, config.settleMs, onError);
@@ -30,7 +36,7 @@ const worker = new Worker<{ id: number }>(
   QUEUE_NAME,
   async ({ data: { id } }) => {
     log(`incident ${id}: starting`);
-    await runInvestigation({ attempts, model, tools, maxTries: MAX_TRIES }, id);
+    await runInvestigation({ attempts, prepare, maxTries: MAX_TRIES }, id);
     log(`incident ${id}: ${(await queries.get(id))?.status}`);
   },
   // One at a time, to stay within the model's requests per minute, and only so many an hour,
@@ -51,7 +57,7 @@ const requeue = () =>
 await requeue();
 const timer = setInterval(() => void requeue(), RECONCILE_EVERY_MS);
 
-log(`worker ready: ${modelName}, ${await budget.remaining()} requests left today`);
+log(`worker ready: ${settings.model}, ${await budget.remaining()} requests left today`);
 
 onShutdown(async () => {
   clearInterval(timer);

@@ -86,6 +86,8 @@ services:
     environment:
       DATABASE_URL: postgres://oncall_api:${API_DB_PASSWORD:?}@store:5432/oncall
       OPERATOR_PASSWORD: ${OPERATOR_PASSWORD:?}
+      # A public page must never make the server call addresses that are typed into it.
+      CONNECT_APPS: "off"
     depends_on: *after-setup
 
   web:
@@ -99,13 +101,15 @@ services:
       ACTION_TOKEN: ${ACTION_TOKEN:?}
     depends_on: *after-setup
 
-  # Always on here. The request caps in .env.example still apply.
+  # The request caps in .env.example apply.
   worker:
     <<: *restart
-    profiles: !reset []
     environment:
       DATABASE_URL: postgres://oncall_worker:${WORKER_DB_PASSWORD:?}@store:5432/oncall
       GEMINI_API_KEY: ${GEMINI_API_KEY:?}
+    # The request count stays where it has always been.
+    volumes:
+      - ./.data/usage:/app/.data/usage
     depends_on: *after-setup
 
   prometheus:

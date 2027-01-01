@@ -47,6 +47,14 @@
     "./tools": {
       "types": "./dist/tools/index.d.ts",
       "default": "./dist/tools/index.js"
+    },
+    "./profile": {
+      "types": "./dist/profile.d.ts",
+      "default": "./dist/profile.js"
+    },
+    "./connected": {
+      "types": "./dist/connected/index.d.ts",
+      "default": "./dist/connected/index.js"
     }
   },
   "dependencies": {

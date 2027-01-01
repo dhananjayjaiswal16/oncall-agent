@@ -85,6 +85,10 @@ export function describeStep(tool: string, args: Record<string, unknown>) {
       return { title: "Checked which alerts are firing" };
     case "list_changes":
       return { title: "Looked for recent deployments and configuration changes" };
+    case "list_metrics": {
+      const part = text(args.contains);
+      return { title: "Looked up which metrics there are", ...(part ? { code: part } : {}) };
+    }
     case "query_metrics":
       return { title: "Queried metrics", code: text(args.promql) };
     case "search_logs": {

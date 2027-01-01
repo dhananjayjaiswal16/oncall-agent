@@ -8,6 +8,9 @@ export const AWAITING_REPORT: readonly Status[] = ["open", "investigating"];
 
 export type Rating = "correct" | "wrong";
 
+/** The demo shop, or the application the operator connected. */
+export type Source = "demo" | "app";
+
 export interface Incident {
   id: number;
   title: string;
@@ -21,6 +24,7 @@ export interface Incident {
   modelCalls: number | null;
   tokens: number | null;
   rating: Rating | null;
+  source: Source;
 }
 
 export type AlertRecord = Omit<IncomingAlert, "startsAt" | "endsAt"> & {
@@ -47,4 +51,4 @@ export interface IncidentDetail extends Incident {
 
 export const INCIDENT_COLUMNS = `id, title, status, opened_at AS "openedAt",
   updated_at AS "updatedAt", resolved_at AS "resolvedAt", attempts, report, failure,
-  model_calls AS "modelCalls", tokens, rating`;
+  model_calls AS "modelCalls", tokens, rating, source`;

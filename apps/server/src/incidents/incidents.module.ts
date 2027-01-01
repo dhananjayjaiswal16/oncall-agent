@@ -30,6 +30,8 @@ export class IncidentsModule {
       module: IncidentsModule,
       controllers: [IncidentsController],
       providers: [{ provide: IncidentsService, useValue: service }],
+      exports: [IncidentsService],
+      global: true,
     };
   }
 }

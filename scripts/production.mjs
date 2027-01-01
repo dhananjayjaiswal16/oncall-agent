@@ -76,6 +76,12 @@ try {
   for (const path of ["/webhooks/alertmanager", "/api/incidents/webhooks/alertmanager"]) {
     check(`${path} is not reachable`, (await post(path, "{}")).status === 404);
   }
+  check("connecting an app is switched off", (await fetch(`${SITE}/connect`)).status === 404);
+  const chosen = JSON.stringify({ password: "a password of their own" });
+  check(
+    "so nobody can choose a password",
+    (await post("/api/connect/password", chosen)).status === 404,
+  );
   check(
     "another site cannot break the shop",
     (await post("/api/demo/bad-deploy", "", {})).status === 403,

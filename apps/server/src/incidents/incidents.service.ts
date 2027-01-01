@@ -4,7 +4,7 @@ import { SharedStreams } from "../live/shared-streams.js";
 import { snapshots } from "../live/snapshots.js";
 import type { AlertIntake } from "./alert-intake.js";
 import type { IncomingAlert } from "./alertmanager.js";
-import type { Rating } from "./incident.js";
+import type { Rating, Source } from "./incident.js";
 import type { IncidentQueries } from "./incident-queries.js";
 import type { Ratings } from "./ratings.js";
 
@@ -21,8 +21,8 @@ export class IncidentsService {
   ) {}
 
   /** Saves the alerts first; queueing is best effort, as the worker re-queues what is missed. */
-  async receive(alerts: IncomingAlert[]): Promise<number[]> {
-    const ids = await this.intake.ingest(alerts);
+  async receive(alerts: IncomingAlert[], source: Source = "demo"): Promise<number[]> {
+    const ids = await this.intake.ingest(alerts, source);
     for (const id of ids) await this.queue.enqueue(id).catch(this.onError);
     return ids;
   }

@@ -1,7 +1,7 @@
 import type { Db, Queryable } from "../database/postgres.js";
 import { serialised } from "../database/transaction.js";
 import type { IncomingAlert } from "./alertmanager.js";
-import type { Status } from "./incident.js";
+import type { Source, Status } from "./incident.js";
 
 /** How long an incident keeps collecting alerts, and how long a flapping alert returns to it. */
 export const JOIN_MINUTES = 15;
@@ -20,7 +20,7 @@ interface Candidate {
 export class AlertIntake {
   constructor(private readonly db: Db) {}
 
-  ingest(alerts: IncomingAlert[]): Promise<number[]> {
+  ingest(alerts: IncomingAlert[], source: Source = "demo"): Promise<number[]> {
     return serialised(this.db, async (tx) => {
       const toInvestigate: number[] = [];
       const touched = new Set<number>();
@@ -33,7 +33,7 @@ export class AlertIntake {
         }
         if (alert.status === "resolved" || (await this.isOutdated(tx, alert))) continue;
 
-        const { id, needsInvestigation } = await this.place(tx, alert);
+        const { id, needsInvestigation } = await this.place(tx, alert, source);
         if (needsInvestigation) toInvestigate.push(id);
         await this.attach(tx, id, alert);
         touched.add(id);
@@ -42,6 +42,18 @@ export class AlertIntake {
 
       for (const id of touched) await this.refreshStatus(tx, id);
       return toInvestigate;
+    });
+  }
+
+  /** A problem that the operator described: always an incident of its own. */
+  report(alert: IncomingAlert, title: string): Promise<number> {
+    return serialised(this.db, async (tx) => {
+      const { rows } = await tx.query<{ id: number }>(
+        "INSERT INTO incident (title, source) VALUES ($1, 'app') RETURNING id",
+        [title],
+      );
+      await this.attach(tx, rows[0]!.id, alert);
+      return rows[0]!.id;
     });
   }
 
@@ -69,44 +81,45 @@ export class AlertIntake {
    * The incident a new alert belongs to: the one it was already part of if that is still open or
    * recently closed, else any recent open one, else a new one.
    */
-  private async place(tx: Queryable, alert: IncomingAlert): Promise<Placement> {
+  private async place(tx: Queryable, alert: IncomingAlert, source: Source): Promise<Placement> {
     const found =
-      (await this.findByFingerprint(tx, alert.fingerprint)) ?? (await this.findRecent(tx));
-    if (!found) return { id: await this.create(tx, alert), needsInvestigation: true };
+      (await this.findByFingerprint(tx, alert.fingerprint, source)) ??
+      (await this.findRecent(tx, source));
+    if (!found) return { id: await this.create(tx, alert, source), needsInvestigation: true };
 
     const needsInvestigation = found.status === "dismissed" && found.resolvedAt !== null;
     if (needsInvestigation) await this.reopen(tx, found.id);
     return { id: found.id, needsInvestigation };
   }
 
-  private async findByFingerprint(tx: Queryable, fingerprint: string) {
+  private async findByFingerprint(tx: Queryable, fingerprint: string, source: Source) {
     const { rows } = await tx.query<Candidate>(
       `SELECT i.id, i.status, i.resolved_at AS "resolvedAt"
        FROM incident i JOIN alert a ON a.incident_id = i.id
-       WHERE a.fingerprint = $1
+       WHERE a.fingerprint = $1 AND i.source = $3
          AND (i.resolved_at IS NULL OR i.resolved_at > now() - make_interval(mins => $2))
        ORDER BY i.id DESC LIMIT 1`,
-      [fingerprint, JOIN_MINUTES],
+      [fingerprint, JOIN_MINUTES, source],
     );
     return rows[0];
   }
 
-  private async findRecent(tx: Queryable) {
+  private async findRecent(tx: Queryable, source: Source) {
     const { rows } = await tx.query<Candidate>(
       `SELECT id, status, resolved_at AS "resolvedAt" FROM incident
-       WHERE resolved_at IS NULL AND status <> 'dismissed'
+       WHERE resolved_at IS NULL AND status <> 'dismissed' AND source = $2
          AND opened_at > now() - make_interval(mins => $1)
        ORDER BY id DESC LIMIT 1`,
-      [JOIN_MINUTES],
+      [JOIN_MINUTES, source],
     );
     return rows[0];
   }
 
-  private async create(tx: Queryable, { labels }: IncomingAlert): Promise<number> {
+  private async create(tx: Queryable, { labels }: IncomingAlert, source: Source): Promise<number> {
     const { alertname = "Alert", service = "unknown" } = labels;
     const { rows } = await tx.query<{ id: number }>(
-      "INSERT INTO incident (title) VALUES ($1) RETURNING id",
-      [`${alertname} on ${service}`],
+      "INSERT INTO incident (title, source) VALUES ($1, $2) RETURNING id",
+      [`${alertname} on ${service}`, source],
     );
     return rows[0]!.id;
   }

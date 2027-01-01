@@ -19,3 +19,9 @@ export type DemoState = Wire<
 export type ActionRecord = IncidentView["actions"][number];
 export type Proposal = NonNullable<IncidentView["proposal"]>;
 export type Rating = NonNullable<IncidentSummary["rating"]>;
+export type ConnectSummary = Wire<
+  Awaited<ReturnType<import("./connect/connect.service.js").ConnectService["summary"]>>
+>;
+export type ConnectDetails = Wire<
+  Awaited<ReturnType<import("./connect/connect.service.js").ConnectService["details"]>>
+>;

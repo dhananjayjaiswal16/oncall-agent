@@ -13,6 +13,7 @@ export const summary = (extra: Partial<IncidentSummary> = {}): IncidentSummary =
   modelCalls: null,
   tokens: null,
   rating: null,
+  source: "demo",
   ...extra,
 });
 

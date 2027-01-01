@@ -13,6 +13,9 @@ const alertsSchema = z.object({
   }),
 });
 
+const namesSchema = z.object({ data: z.array(z.string()) });
+const seriesSchema = z.object({ data: z.array(z.record(z.string(), z.string())) });
+
 const rangeSchema = z.object({
   data: z.object({
     result: z.array(
@@ -41,6 +44,26 @@ export class Prometheus {
 
   async firingAlerts(): Promise<Alert[]> {
     return (await this.alerts()).filter((alert) => alert.state === "firing");
+  }
+
+  async metricNames(): Promise<string[]> {
+    const url = `${this.url}/api/v1/label/__name__/values`;
+    return (await getJson(url, namesSchema, this.fetchFn)).data;
+  }
+
+  /** The labels of one metric, each with a few of its values. */
+  async labelsOf(metric: string): Promise<Record<string, string[]>> {
+    const params = new URLSearchParams({ "match[]": metric });
+    const url = `${this.url}/api/v1/series?${params}`;
+    const values = new Map<string, Set<string>>();
+    for (const series of (await getJson(url, seriesSchema, this.fetchFn)).data) {
+      for (const [label, value] of Object.entries(series)) {
+        if (label === "__name__") continue;
+        const seen = values.get(label) ?? values.set(label, new Set()).get(label)!;
+        if (seen.size < 8) seen.add(value);
+      }
+    }
+    return Object.fromEntries([...values].map(([label, seen]) => [label, [...seen]]));
   }
 
   async queryRange(

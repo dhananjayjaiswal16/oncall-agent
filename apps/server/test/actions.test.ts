@@ -84,9 +84,16 @@ describe("what can be proposed", () => {
   });
 
   it("is nothing unless the problem is still there and the action is one of ours", () => {
-    const incident = { status: "reported", attempts: 1, report: report as never };
+    const incident = {
+      source: "demo" as const,
+      status: "reported",
+      attempts: 1,
+      report: report as never,
+    };
     expect(proposalFor(incident, [])).toEqual(seen);
     expect(proposalFor({ ...incident, status: "resolved" }, [])).toBeNull();
+    // A connected application may have a service of the same name as one in the shop.
+    expect(proposalFor({ ...incident, source: "app" }, [])).toBeNull();
     for (const other of [{ action: "scale" }, { action: "investigate" }, { service: "none" }]) {
       expect(proposalFor({ ...incident, report: { ...report, ...other } as never }, [])).toBeNull();
     }

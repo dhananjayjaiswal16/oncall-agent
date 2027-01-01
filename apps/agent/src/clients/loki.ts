@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { getJson } from "./http.js";
 
+const namesSchema = z.object({ data: z.array(z.string()).optional() });
+
 const rangeSchema = z.object({
   data: z.object({
     result: z.array(z.object({ values: z.array(z.tuple([z.string(), z.string()])) })),
@@ -14,11 +16,31 @@ export class Loki {
     private readonly now: () => number = Date.now,
   ) {}
 
+  labels(minutes: number): Promise<string[]> {
+    return this.names("labels", minutes);
+  }
+
+  labelValues(label: string, minutes: number): Promise<string[]> {
+    return this.names(`label/${encodeURIComponent(label)}/values`, minutes);
+  }
+
+  private async names(path: string, minutes: number): Promise<string[]> {
+    const params = new URLSearchParams(this.window(minutes));
+    const url = `${this.url}/loki/api/v1/${path}?${params}`;
+    return (await getJson(url, namesSchema, this.fetchFn)).data ?? [];
+  }
+
+  private window(minutes: number) {
+    return {
+      start: `${(this.now() - minutes * 60_000) * 1_000_000}`,
+      end: `${this.now() * 1_000_000}`,
+    };
+  }
+
   async query(logql: string, minutes: number, limit: number): Promise<string[]> {
     const params = new URLSearchParams({
       query: logql,
-      start: `${(this.now() - minutes * 60_000) * 1_000_000}`,
-      end: `${this.now() * 1_000_000}`,
+      ...this.window(minutes),
       limit: String(limit),
       direction: "backward",
     });

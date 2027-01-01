@@ -25,14 +25,14 @@ export class ShopEnvironment {
   /** Only ever touches this project's containers and volumes. */
   stop(): void {
     try {
-      this.compose("--profile", "agent", "down", "-v");
+      this.compose("--profile", "containers", "down", "-v");
     } catch (error) {
       console.error(`Could not stop the shop: ${(error as Error).message}`);
     }
   }
 
   async reproduce(scenario: Scenario): Promise<string> {
-    this.compose("--profile", "agent", "down", "-v");
+    this.compose("--profile", "containers", "down", "-v");
     this.compose("up", "-d", "--wait", ...SERVICES);
     await sleep(BASELINE_MS);
     for (const fault of scenario.faults) await this.switchOn(fault);

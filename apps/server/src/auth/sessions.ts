@@ -27,25 +27,33 @@ export class Sessions {
   private readonly key = randomBytes(32);
   private readonly throttle: Throttle;
 
+  private matches: ((password: string) => boolean) | undefined;
+
   constructor(
-    private readonly password: string | undefined,
+    password: string | undefined,
     private readonly now: () => number = Date.now,
   ) {
     this.throttle = new Throttle(now);
     if (password && password.length < MIN_PASSWORD_CHARS) {
       throw new Error(`OPERATOR_PASSWORD must be at least ${MIN_PASSWORD_CHARS} characters`);
     }
+    if (password) this.matches = (given) => equal(given, password);
+  }
+
+  /** For a password that was chosen in the web page. One from the environment wins. */
+  adopt(matches: (password: string) => boolean): void {
+    this.matches ??= matches;
   }
 
   /** Without a password nobody can approve anything: this is the off switch. */
   get enabled(): boolean {
-    return Boolean(this.password);
+    return Boolean(this.matches);
   }
 
   signIn(password: string, client: string): { token: string; expiresAt: Date } {
-    if (!this.password) throw new SignInRefused("off");
+    if (!this.matches) throw new SignInRefused("off");
     if (this.throttle.blocked(client)) throw new SignInRefused("throttled");
-    if (!equal(password, this.password)) {
+    if (!this.matches(password)) {
       this.throttle.fail(client);
       throw new SignInRefused("wrong");
     }

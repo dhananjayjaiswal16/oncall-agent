@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { apiPath } from "../src/lib/api.js";
+import { apiPath, connectPath } from "../src/lib/api.js";
+import { localHost } from "../src/lib/local-host.js";
 import { clientAddress } from "../src/lib/client-address.js";
 import { readLimited } from "../src/lib/read-limited.js";
 import { returnTo } from "../src/lib/return-to.js";
@@ -17,6 +18,26 @@ describe("the proxy", () => {
     }
     for (const path of [["events"], ["12", "events"], ["webhooks", "actions"]]) {
       expect(apiPath("POST", path)).toBeNull();
+    }
+  });
+
+  it("passes on what the connect page sends, and nothing else", () => {
+    expect(connectPath("PUT", ["settings"])).toBe("/connect/settings");
+    expect(connectPath("DELETE", ["uploads", "api log.txt"])).toBe(
+      "/connect/uploads/api%20log.txt",
+    );
+    for (const path of [["details"], ["..", "session"], ["uploads", ".."], ["webhooks", "app"]]) {
+      expect(connectPath("POST", path)).toBeNull();
+      expect(connectPath("DELETE", path)).toBeNull();
+    }
+  });
+
+  it("changes settings only for someone who asks for this computer by name", () => {
+    const at = (host: string) => localHost(new Request("http://x", { headers: { host } }));
+    for (const host of ["localhost:4130", "127.0.0.1:4130", "[::1]:4130"])
+      expect(at(host)).toBe(true);
+    for (const host of ["attacker.example", "localhost.attacker.example"]) {
+      expect(at(host)).toBe(false);
     }
   });
 

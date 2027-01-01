@@ -1,4 +1,10 @@
-import type { DemoState, IncidentSummary, IncidentView } from "@oncall/server/contract";
+import type {
+  ConnectDetails,
+  ConnectSummary,
+  DemoState,
+  IncidentSummary,
+  IncidentView,
+} from "@oncall/server/contract";
 
 /** Read when used, not when built, so that one build runs anywhere. */
 export const apiUrl = () => process.env.API_URL ?? "http://127.0.0.1:4105";
@@ -24,6 +30,23 @@ export function apiPath(method: keyof typeof FORWARDED, segments: string[]): str
   return `/incidents/${id}/${last}`;
 }
 
+/** What the connect page may send. The webhooks stay out of reach. */
+export function connectPath(method: "POST" | "PUT" | "DELETE", segments: string[]): string | null {
+  const [first = "", second = ""] = segments;
+  const allowed =
+    (method === "PUT" && segments.length === 1 && first === "settings") ||
+    (method === "POST" &&
+      segments.length === 1 &&
+      ["password", "uploads", "test", "investigations"].includes(first)) ||
+    (method === "DELETE" &&
+      segments.length === 2 &&
+      first === "uploads" &&
+      /^[\w .()-]{1,100}$/.test(second) &&
+      second !== "." &&
+      second !== "..");
+  return allowed ? `/connect/${segments.map(encodeURIComponent).join("/")}` : null;
+}
+
 /** null when the API cannot be reached: the live view will fill the page in when it can. */
 async function read<T>(
   path: string,
@@ -44,6 +67,20 @@ async function read<T>(
 
 export async function readIncidents(): Promise<IncidentSummary[] | null> {
   return (await read<IncidentSummary[] | null>("/incidents"))?.body ?? null;
+}
+
+/** null when this server does not let an application be connected. */
+export async function readConnect(): Promise<ConnectSummary | null> {
+  return (await read<ConnectSummary | null>("/connect"))?.body ?? null;
+}
+
+export async function readConnectDetails(
+  token: string | undefined,
+): Promise<ConnectDetails | null> {
+  const found = await read<ConnectDetails | null>("/connect/details", {
+    headers: authorization(token),
+  });
+  return found?.body ?? null;
 }
 
 export async function readDemo(): Promise<DemoState | null> {

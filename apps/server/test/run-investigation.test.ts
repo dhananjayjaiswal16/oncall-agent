@@ -1,5 +1,6 @@
 import { AgentGaveUp, RequestRejected } from "@oncall/agent/errors";
 import type { Model, Part } from "@oncall/agent/model";
+import { SHOP_PROFILE } from "@oncall/agent/profile";
 import type { Tool } from "@oncall/agent/tools";
 import { beforeEach, describe, expect, it } from "vitest";
 import { AlertIntake } from "../src/incidents/alert-intake.js";
@@ -48,7 +49,15 @@ function fakeModel(...turns: (Part | Error)[]) {
 const unused = () => fakeModel(new Error("must not be called"));
 
 const run = (model: Model, id = 1, store: Attempts = attempts) =>
-  runInvestigation({ attempts: store, model, tools: [logs], maxTries: 3, saveRetryMs: 1 }, id);
+  runInvestigation(
+    {
+      attempts: store,
+      prepare: async () => ({ model, tools: [logs], profile: SHOP_PROFILE }),
+      maxTries: 3,
+      saveRetryMs: 1,
+    },
+    id,
+  );
 
 /** Fails the first `times` calls of one method, as a database blip would. */
 function flaky(method: "addStep" | "complete" | "fail", times: number): Attempts {

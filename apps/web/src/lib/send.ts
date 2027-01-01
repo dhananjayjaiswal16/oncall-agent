@@ -10,7 +10,12 @@ export function useSend(onSignedOut?: () => void) {
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState("");
 
-  async function send(url: string, method: "POST" | "DELETE", body?: object): Promise<boolean> {
+  /** The response if it was accepted, otherwise null. */
+  async function send(
+    url: string,
+    method: "POST" | "PUT" | "DELETE",
+    body?: object,
+  ): Promise<Response | null> {
     setSending(true);
     setProblem("");
     try {
@@ -21,10 +26,10 @@ export function useSend(onSignedOut?: () => void) {
       });
       if (response.status === 401) onSignedOut?.();
       if (!response.ok) setProblem(await explain(response));
-      return response.ok;
+      return response.ok ? response : null;
     } catch {
       setProblem("The server cannot be reached. Try again.");
-      return false;
+      return null;
     } finally {
       setSending(false);
     }

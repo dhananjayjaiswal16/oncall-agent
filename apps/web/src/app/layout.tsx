@@ -7,6 +7,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { SignOut } from "../components/sign-out";
+import { readConnect } from "../lib/api";
 import { currentOperator } from "../lib/session-cookie";
 
 export const metadata: Metadata = {
@@ -15,13 +16,20 @@ export const metadata: Metadata = {
 };
 
 export default async function Layout({ children }: { children: ReactNode }) {
-  const operator = await currentOperator();
+  const [operator, connect] = await Promise.all([currentOperator(), readConnect()]);
   return (
     <html lang="en">
       <body>
         <nav>
           <Link href="/">On-call agent</Link>
-          {operator.signedIn ? <SignOut /> : operator.enabled && <Link href="/login">Sign in</Link>}
+          <span className="links">
+            {connect && <Link href="/connect">Connect your app</Link>}
+            {operator.signedIn ? (
+              <SignOut />
+            ) : (
+              operator.enabled && <Link href="/login">Sign in</Link>
+            )}
+          </span>
         </nav>
         <main>{children}</main>
       </body>

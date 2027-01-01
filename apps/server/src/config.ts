@@ -23,6 +23,12 @@ export function loadApiConfig(env: Env) {
   return {
     ...loadServerConfig(env),
     port: wholeNumber(env, "PORT", 8080),
+    // Whether the operator can connect an application of their own. Never on a public server: it
+    // makes the server call addresses that are typed into a page.
+    connect:
+      env.CONNECT_APPS === "on"
+        ? { dockerUrl: env.DOCKER_PROXY_URL || undefined, hasEnvKey: env.HAS_GEMINI_KEY === "yes" }
+        : undefined,
     // Empty means approvals are switched off.
     operatorPassword: env.OPERATOR_PASSWORD || undefined,
     // Whether visitors may switch on a prepared fault, and where the services for that are.

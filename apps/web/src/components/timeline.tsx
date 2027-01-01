@@ -22,6 +22,13 @@ function StepEntry({ step, since, cited }: { step: Step; since: string; cited: b
   );
 }
 
+function alertTitle({ fingerprint, labels }: IncidentView["alerts"][number]) {
+  if (fingerprint.startsWith("reported-")) return "You reported a problem";
+  return labels.service
+    ? `${labels.alertname} fired on ${labels.service}`
+    : `${labels.alertname} fired`;
+}
+
 /** What happened, in order, counted from the first alert. */
 export function Timeline({ incident }: { incident: IncidentView }) {
   const { alerts, steps, report, status } = incident;
@@ -35,7 +42,7 @@ export function Timeline({ incident }: { incident: IncidentView }) {
           <span className="elapsed">{elapsed(since, alert.startsAt)}</span>
           <div>
             <p className="entry-title">
-              {alert.labels.alertname} fired on {alert.labels.service}
+              {alertTitle(alert)}
               {alert.status === "resolved" && ", since resolved"}
             </p>
             <p>{alert.annotations.summary}</p>

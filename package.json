@@ -16,17 +16,18 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "check": "npm run format:check && npm run build && npm run lint && npm run typecheck && npm test",
-    "up": "docker compose up -d --build --wait",
-    "down": "docker compose --profile agent down",
+    "up": "docker compose up -d --build --wait --scale worker=0",
+    "down": "docker compose --profile containers down",
     "smoke": "npm run build && node scripts/smoke.mjs",
     "investigate": "npm run build -w @oncall/agent && node --env-file=.env apps/agent/dist/cli.js",
     "eval": "npm run build && node --env-file=.env apps/eval/dist/run.js",
     "pretest": "npm run build",
-    "up:agent": "WORKER_USER=\"$(id -u):$(id -g)\" docker compose --profile agent up -d --build --wait",
+    "up:agent": "WORKER_USER=\"$(id -u):$(id -g)\" USAGE_DIR=./.data/usage docker compose up -d --build --wait",
     "test:incidents": "npm run build && node scripts/incidents.mjs",
     "test:actions": "npm run build && node scripts/actions.mjs",
     "test:production": "node scripts/production.mjs",
-    "web:dev": "npm run dev -w @oncall/web"
+    "web:dev": "npm run dev -w @oncall/web",
+    "test:connect": "node scripts/connect.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.0",

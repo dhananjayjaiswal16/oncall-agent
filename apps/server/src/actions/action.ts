@@ -1,5 +1,6 @@
 import type { Report } from "@oncall/agent/report";
 import { SHOP_SERVICES } from "@oncall/agent/services";
+import type { Source } from "../incidents/incident.js";
 
 /** The fixed list of things that can be done. A report's other suggestions are for a person. */
 export const REMEDIES = ["rollback", "revert_config", "restart"] as const;
@@ -31,17 +32,19 @@ export interface Proposal {
 const STANDING: readonly ActionStatus[] = ["approved", "running", "succeeded"];
 
 export interface Reported {
+  source: Source;
   status: string;
   attempts: number;
   report: Report | null;
 }
 
 export function proposalFor(
-  { status, attempts, report }: Reported,
+  { source, status, attempts, report }: Reported,
   actions: Pick<ActionRecord, "attempt" | "status">[],
 ): Proposal | null {
-  // Only while the problem is still there.
-  if (status !== "reported" || !report) return null;
+  // Only while the problem is still there, and only in the demo shop: a connected application may
+  // have services of the same names, and nothing here can act on it.
+  if (source !== "demo" || status !== "reported" || !report) return null;
   const kind = REMEDIES.find((remedy) => remedy === report.action);
   const service = SHOP_SERVICES.find((name) => name === report.service);
   if (!kind || !service) return null;

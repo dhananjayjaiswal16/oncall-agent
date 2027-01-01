@@ -1,8 +1,9 @@
 import { AgentGaveUp } from "./errors.js";
 import { DEFAULT_LIMITS, type Limits } from "./limits.js";
 import type { Content, Model, Part } from "./model.js";
-import { LAST_TURN, NO_TOOL_CALLED, SYSTEM_PROMPT } from "./prompt.js";
-import { checkReport, REPORT_TOOL, type Report } from "./report.js";
+import { SHOP_PROFILE, type Profile } from "./profile.js";
+import { LAST_TURN, NO_TOOL_CALLED } from "./prompt.js";
+import type { Report } from "./report.js";
 import { runTool, type Source, type Step } from "./run-tool.js";
 import type { Tool } from "./tools/tool.js";
 
@@ -18,20 +19,22 @@ export interface Result {
 export interface InvestigateOptions {
   onStep?: (step: Step) => void | Promise<void>;
   limits?: Limits;
+  profile?: Profile;
 }
 
 export async function investigate(
   model: Model,
   tools: Tool[],
   alert: string,
-  { onStep, limits = DEFAULT_LIMITS }: InvestigateOptions = {},
+  { onStep, limits = DEFAULT_LIMITS, profile = SHOP_PROFILE }: InvestigateOptions = {},
 ): Promise<Result> {
+  const { tool: reportTool, check } = profile.reporter;
   const declarations = [
     ...tools.map(({ name, description, parameters }) => ({ name, description, parameters })),
-    REPORT_TOOL,
+    reportTool,
   ];
-  const system = `${SYSTEM_PROMPT}\nYou have at most ${limits.maxModelCalls} turns.`;
-  const history: Content[] = [{ role: "user", parts: [{ text: `Alert: ${alert}` }] }];
+  const system = `${profile.system}\nYou have at most ${limits.maxModelCalls} turns.`;
+  const history: Content[] = [{ role: "user", parts: [{ text: `${profile.subject}: ${alert}` }] }];
   const sources: Record<string, Source> = {};
   let callCount = 0;
   let tokens = 0;
@@ -43,7 +46,7 @@ export async function investigate(
     if (last) history.at(-1)!.parts.push({ text: LAST_TURN });
 
     const reply = last
-      ? await model.generate(system, history, [REPORT_TOOL], REPORT_TOOL.name)
+      ? await model.generate(system, history, [reportTool], reportTool.name)
       : await model.generate(system, history, declarations);
     tokens += reply.tokens;
     history.push(reply.content);
@@ -54,8 +57,8 @@ export async function investigate(
       const { id, name, args = {} } = functionCall;
       let response: Record<string, unknown>;
 
-      if (name === REPORT_TOOL.name) {
-        const checked = checkReport(args, new Set(Object.keys(sources)));
+      if (name === reportTool.name) {
+        const checked = check(args, new Set(Object.keys(sources)));
         if (checked.ok) return { report: checked.report, sources, modelCalls, tokens };
         response = { error: checked.problem };
       } else {

@@ -16,6 +16,10 @@ x-shop: &shop
 x-action-token: &action-token
   ACTION_TOKEN: ${ACTION_TOKEN:-local-demo-action-token}
 
+# The operator's own application may run on this computer, outside these containers.
+x-host: &host
+  extra_hosts: ["host.docker.internal:host-gateway"]
+
 x-health: &health
   interval: 3s
   timeout: 3s
@@ -125,11 +129,17 @@ services:
         REDIS_URL: redis://queue:6379
       # Empty means nothing can be approved.
       OPERATOR_PASSWORD: ${OPERATOR_PASSWORD:-}
+      # Lets the operator connect an application of their own. Off on a public server.
+      CONNECT_APPS: "on"
+      HAS_GEMINI_KEY: ${GEMINI_API_KEY:+yes}
+      DOCKER_PROXY_URL: http://docker-proxy:2375
       # Lets the web page switch on a few prepared faults.
       DEMO_FAULTS: "on"
       ORDERS_URL: http://orders:8080
       INVENTORY_URL: http://inventory:8080
     ports: ["127.0.0.1:4105:8080"]
+    <<: *host
+    networks: [default, docker-api]
     depends_on:
       store: { condition: service_healthy }
       queue: { condition: service_healthy }
@@ -168,14 +178,13 @@ services:
       api: { condition: service_healthy }
       gateway: { condition: service_healthy }
 
-  # Calls the model, which uses up free quota, so it only runs when asked for.
+  # Runs the agent. Without a Gemini key it calls nothing.
   worker:
     image: oncall-agent/server
     pull_policy: never
-    profiles: [agent]
     command: ["node", "apps/server/dist/worker.js"]
     restart: on-failure:3
-    # The host's user on Linux, so that both can write the shared request count.
+    # `npm run up:agent` shares the request count with the command line, as the host's user.
     user: ${WORKER_USER:-node}
     stop_grace_period: 2m
     environment:
@@ -185,11 +194,35 @@ services:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-}
       GEMINI_DAILY_BUDGET: ${GEMINI_DAILY_BUDGET:-}
+      GEMINI_BASE_URL: ${GEMINI_BASE_URL:-}
+      DOCKER_PROXY_URL: http://docker-proxy:2375
       MAX_INVESTIGATIONS_PER_HOUR: ${MAX_INVESTIGATIONS_PER_HOUR:-}
     volumes:
-      - ./.data/usage:/app/.data/usage
+      - ${USAGE_DIR:-agent-usage}:/app/.data/usage
+    <<: *host
+    networks: [default, docker-api]
     depends_on:
       api: { condition: service_healthy }
+
+  # Only with `--profile containers`: lets the agent list containers and read their logs, and
+  # nothing else. It cannot inspect them, which would show their environment variables.
+  docker-proxy:
+    profiles: [containers]
+    image: wollomatic/socket-proxy:1.14.0
+    restart: on-failure
+    # Root, to open the socket wherever it is; with no capabilities and nothing it can write.
+    user: "0:0"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges]
+    command:
+      - -listenip=0.0.0.0
+      # Only the services on the docker-api network can reach it.
+      - -allowfrom=0.0.0.0/0
+      - -allowGET=/containers/(json|[^/]+/logs)
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks: [docker-api]
 
   prometheus:
     image: prom/prometheus:v3.17.0
@@ -220,3 +253,8 @@ services:
 
 volumes:
   shop-logs:
+  agent-usage:
+
+networks:
+  docker-api:
+    internal: true

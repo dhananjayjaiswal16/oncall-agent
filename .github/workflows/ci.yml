@@ -33,10 +33,17 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - run: docker compose up -d --build --wait
+      - run: npm run up
       - run: node scripts/smoke.mjs
       - run: node scripts/incidents.mjs
       - run: node scripts/actions.mjs
+      # The operator's own application, with a fake model and the Docker profile.
+      - run: docker compose --profile containers up -d --wait
+        env:
+          GEMINI_API_KEY: ""
+          GEMINI_BASE_URL: http://host.docker.internal:4197
+          MAX_INVESTIGATIONS_PER_HOUR: "100"
+      - run: node scripts/connect.mjs
       - run: node scripts/production.mjs
       - if: failure()
         run: docker compose logs --tail 200

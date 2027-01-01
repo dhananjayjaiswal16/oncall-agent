@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { checkReport, REPORT_TOOL } from "../src/report.js";
+import { SHOP_PROFILE } from "../src/profile.js";
 import { REPORT } from "./support/fakes.js";
 
+const { check: checkReport, tool: REPORT_TOOL } = SHOP_PROFILE.reporter;
 const calls = new Set(["c1"]);
 const problem = (change: object) => {
   const checked = checkReport({ ...REPORT, ...change }, calls);

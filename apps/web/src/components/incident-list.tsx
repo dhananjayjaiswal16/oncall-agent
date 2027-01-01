@@ -22,7 +22,10 @@ export function IncidentList({ incidents }: { incidents: IncidentSummary[] }) {
         <li key={incident.id}>
           <Link href={`/incidents/${incident.id}`}>
             <StatusLabel status={incident.status} />
-            <span className="incident-title">{incident.title}</span>
+            <span className="incident-title">
+              {incident.title}
+              {incident.source === "app" && <span className="tag">your app</span>}
+            </span>
             <span className="incident-opened">
               <Time iso={incident.openedAt} />
             </span>

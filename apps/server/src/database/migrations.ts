@@ -98,6 +98,23 @@ const MIGRATIONS: string[][] = [
        cleared_at timestamptz
      )`,
   ],
+  // The operator's own application: how to reach it, and which incidents are about it.
+  [
+    `ALTER TABLE incident ADD COLUMN source text NOT NULL DEFAULT 'demo'
+     CHECK (source IN ('demo', 'app'))`,
+    `CREATE TABLE connection (
+       id integer PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+       password_hash text,
+       gemini_key text,
+       settings jsonb NOT NULL DEFAULT '{}'
+     )`,
+    "INSERT INTO connection DEFAULT VALUES",
+    `CREATE TABLE log_upload (
+       name text PRIMARY KEY,
+       content text NOT NULL,
+       created_at timestamptz NOT NULL DEFAULT now()
+     )`,
+  ],
 ];
 
 /** Reads only, so that a role which may not change the schema can still start. */

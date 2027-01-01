@@ -2,7 +2,13 @@ import type { Result, Step } from "@oncall/agent/investigate";
 import type { Db, Queryable } from "../database/postgres.js";
 import { storable } from "../database/storable.js";
 import { serialised } from "../database/transaction.js";
-import { AWAITING_REPORT, INCIDENT_COLUMNS, type Incident, type Status } from "./incident.js";
+import {
+  AWAITING_REPORT,
+  INCIDENT_COLUMNS,
+  type Incident,
+  type Source,
+  type Status,
+} from "./incident.js";
 
 /** The agent looks back one hour at most, so an older incident cannot be investigated well. */
 const STALE_MINUTES = 30;
@@ -14,6 +20,7 @@ export interface Claim {
   /** Which try this is since the incident was opened or reopened. */
   tries: number;
   alerts: unknown[];
+  source: Source;
 }
 
 export class AttemptSuperseded extends Error {}
@@ -52,7 +59,7 @@ export class Attempts {
          FROM alert WHERE incident_id = $1 ORDER BY starts_at, fingerprint`,
         [id],
       );
-      return { attempt, tries: tried + 1, alerts: alerts.rows };
+      return { attempt, tries: tried + 1, alerts: alerts.rows, source: incident.source };
     });
   }
 

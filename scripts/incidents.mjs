@@ -79,7 +79,7 @@ const send = (status) =>
     }),
   });
 
-if (compose("--profile", "agent", "ps", "--status", "running", "--services").includes("worker\n")) {
+if (compose("ps", "--status", "running", "--services").includes("worker\n")) {
   console.error("Stop the worker first, or it may take this test's jobs: npm run down");
   process.exit(1);
 }

@@ -8,9 +8,11 @@ export type Role = "oncall_api" | "oncall_worker" | "oncall_runner";
  * API, which checks the operator, may add to it.
  */
 const GRANTS: Record<Role, string[]> = {
-  oncall_api: ["SELECT, INSERT, UPDATE, DELETE ON incident, alert, step, action, demo_run"],
+  oncall_api: [
+    "SELECT, INSERT, UPDATE, DELETE ON incident, alert, step, action, demo_run, connection, log_upload",
+  ],
   oncall_worker: [
-    "SELECT ON incident, alert, step, action",
+    "SELECT ON incident, alert, step, action, connection, log_upload",
     "UPDATE (status, attempts, report, failure, model_calls, tokens, updated_at) ON incident",
     "INSERT, UPDATE ON step",
   ],
