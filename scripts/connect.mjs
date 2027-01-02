@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
+import { connect, createServer as createTcpServer } from "node:net";
 import { query, waitFor } from "./lib/harness.mjs";
 
 const WEB = "http://127.0.0.1:4130";
@@ -44,6 +45,21 @@ const fake = createServer((request, response) => {
     response.end(JSON.stringify({ candidates: [{ content: { parts: [{ functionCall }] } }] }));
   });
 });
+
+// On Linux a container reaches what listens on every interface of the host, but not what listens
+// on its loopback only, as the stack's Prometheus and Loki do. Docker Desktop reaches both.
+const HOST = process.platform === "linux" ? "0.0.0.0" : "127.0.0.1";
+const relay = (to) =>
+  createTcpServer((socket) => {
+    const upstream = connect(to, "127.0.0.1");
+    socket.on("error", () => upstream.destroy());
+    upstream.on("error", () => socket.destroy());
+    socket.pipe(upstream).pipe(socket);
+  });
+const relays = [
+  { server: relay(4191), port: 4196 },
+  { server: relay(4110), port: 4195 },
+];
 
 let cookie = "";
 async function send(method, path, body) {
@@ -93,9 +109,9 @@ if (rows[0].password_hash) {
 }
 
 try {
-  await new Promise((resolve) =>
-    fake.listen(4197, process.platform === "linux" ? "0.0.0.0" : "127.0.0.1", resolve),
-  );
+  for (const { server, port } of [{ server: fake, port: 4197 }, ...relays]) {
+    await new Promise((resolve) => server.listen(port, HOST, resolve));
+  }
   assert.equal((await fetch(`${WEB}/connect`)).status, 200);
   assert.equal((await send("POST", "/api/connect/password", { password: PASSWORD })).status, 204);
   assert.ok(cookie.startsWith("operator="));
@@ -113,8 +129,8 @@ try {
   // "localhost" as a user would type it, which the containers have to translate.
   await save({
     source: "monitoring",
-    prometheusUrl: "http://localhost:4191",
-    lokiUrl: "http://localhost:4110",
+    prometheusUrl: "http://localhost:4196",
+    lokiUrl: "http://localhost:4195",
   });
   const found = await waitFor("logs in Loki", async () => {
     const tested = await send("POST", "/api/connect/test");
@@ -148,6 +164,7 @@ try {
 } finally {
   fake.closeAllConnections();
   fake.close();
+  for (const { server } of relays) server.close();
   try {
     docker("rm", "-f", SAMPLE);
   } catch {
