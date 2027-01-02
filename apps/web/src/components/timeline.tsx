@@ -1,5 +1,6 @@
 import type { IncidentView } from "@oncall/server/contract";
 import { describeAction, describeStep, elapsed, readable } from "../lib/describe";
+import { JsonView } from "./json-view";
 
 type Step = IncidentView["steps"][number];
 
@@ -15,7 +16,7 @@ function StepEntry({ step, since, cited }: { step: Step; since: string; cited: b
         {cited && <p className="used">Used as evidence</p>}
         <details>
           <summary>What came back</summary>
-          <pre>{readable(step.output)}</pre>
+          <JsonView text={readable(step.output)} />
         </details>
       </div>
     </li>

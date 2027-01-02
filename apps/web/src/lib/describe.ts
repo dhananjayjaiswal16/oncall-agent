@@ -118,10 +118,20 @@ export function outcome({ status, report, failure, attempts }: IncidentSummary):
   return failure ?? "No report";
 }
 
+/** A log line is often JSON held in a string: shown as the object it is. */
+function unpack(_key: string, value: unknown): unknown {
+  if (typeof value !== "string" || !/^\s*[{[]/.test(value)) return value;
+  try {
+    return JSON.parse(value, unpack) as unknown;
+  } catch {
+    return value;
+  }
+}
+
 /** Tool output is JSON, unless it was cut short or is an error message. */
 export function readable(output: string): string {
   try {
-    return JSON.stringify(JSON.parse(output), null, 2);
+    return JSON.stringify(JSON.parse(output, unpack), null, 2);
   } catch {
     return output;
   }

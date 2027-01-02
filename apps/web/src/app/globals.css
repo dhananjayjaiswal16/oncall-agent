@@ -9,6 +9,11 @@
   --ok: light-dark(#14684a, #66d3a8);
   --link: light-dark(#1f55a8, #8fb9ff);
   --mark: light-dark(#ffe08a, #6b5310);
+  --json-key: light-dark(#1f55a8, #8fb9ff);
+  --json-string: light-dark(#14684a, #66d3a8);
+  --json-number: light-dark(#9a4d00, #ffb866);
+  --json-boolean: light-dark(#7b2d8e, #d9a6f0);
+  --json-null: light-dark(#b3261e, #ff8f85);
   font-family: "IBM Plex Sans", system-ui, sans-serif;
   line-height: 1.55;
   background: var(--paper);
@@ -184,7 +189,8 @@ pre {
   overflow-wrap: anywhere;
 }
 pre {
-  background: var(--paper);
+  background: var(--surface);
+  border: 1px solid var(--line);
   border-radius: 4px;
   padding: 0.75rem;
   max-height: 20rem;
@@ -424,4 +430,21 @@ summary {
   .timeline li.working > :last-child::before {
     animation: none;
   }
+}
+
+.json-key {
+  color: var(--json-key);
+}
+.json-string {
+  color: var(--json-string);
+}
+.json-number {
+  color: var(--json-number);
+}
+.json-true,
+.json-false {
+  color: var(--json-boolean);
+}
+.json-null {
+  color: var(--json-null);
 }
